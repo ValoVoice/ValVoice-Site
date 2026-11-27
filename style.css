@@ -865,6 +865,32 @@ footer {
     box-shadow: 0 5px 15px rgba(255,70,85,0.3);
 }
 
+.footer-peerpush-badge {
+    margin-top: 20px;
+}
+
+.footer-peerpush-badge a {
+    display: inline-block;
+    border-radius: 10px;
+    line-height: 0;
+    transition: var(--transition);
+}
+
+.footer-peerpush-badge a:hover {
+    transform: translateY(-3px);
+    filter: drop-shadow(0 8px 18px rgba(255, 70, 85, 0.25));
+}
+
+.footer-peerpush-badge a:focus-visible {
+    outline: 2px solid var(--valorant-red);
+    outline-offset: 4px;
+}
+
+.footer-peerpush-badge img {
+    display: block;
+    max-width: 100%;
+}
+
 .footer-links {
     list-style: none;
 }
@@ -916,6 +942,13 @@ footer {
     }
     .steps {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .footer-content:has(.footer-peerpush-badge) {
+        grid-template-columns: 1fr;
+        gap: 32px;
     }
 }
 
