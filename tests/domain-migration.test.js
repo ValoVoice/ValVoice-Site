@@ -176,10 +176,10 @@ describe('3. Sitemap Migration', () => {
 
   test('sitemap contains all indexed pages', () => {
     const expectedPages = [
-      '/', '/pricing.html', '/download.html', '/about.html', '/faq.html',
-      '/privacy.html', '/terms.html', '/refund-policy.html', '/cookie-policy.html',
-      '/docs/index.html', '/docs/installation.html', '/docs/vb-cable-setup.html',
-      '/docs/valorant-audio-settings.html', '/docs/troubleshooting.html',
+      '/', '/pricing', '/download.html', '/about', '/faq',
+      '/privacy', '/terms', '/refund-policy', '/cookie-policy',
+      '/docs/', '/docs/installation', '/docs/vb-cable-setup',
+      '/docs/valorant-audio-settings', '/docs/troubleshooting',
     ];
     for (const page of expectedPages) {
       assert.ok(sitemap.includes(`${CANONICAL_DOMAIN}${page}`),

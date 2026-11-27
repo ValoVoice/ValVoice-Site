@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Payment Successful | ValVoice</title>
-    <meta name="description" content="Your ValVoice purchase was successful. Download ValVoice and start using your Pro features.">
+    <title>Payment Status | ValVoice</title>
+    <meta name="description" content="Verify your ValVoice checkout status and entitlement activation.">
+    <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
@@ -18,7 +19,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/style.css">
 
-    <!-- Vercel Analytics -->
     <script defer src="/_vercel/insights/script.js"></script>
     <script defer src="/_vercel/speed-insights/script.js"></script>
 
@@ -28,18 +28,18 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 40px 20px;
+            padding: 100px 20px 40px;
         }
         .success-card {
             background: var(--valorant-card);
             border: 1px solid rgba(255,255,255,0.08);
             border-radius: 20px;
-            padding: 50px 40px;
-            max-width: 560px;
+            padding: 48px 40px;
+            max-width: 580px;
             width: 100%;
             text-align: center;
             backdrop-filter: blur(16px);
-            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.35);
         }
         .success-icon {
             width: 80px;
@@ -49,22 +49,26 @@
             align-items: center;
             justify-content: center;
             margin: 0 auto 24px;
-            font-size: 36px;
+            font-size: 34px;
         }
         .success-icon.ok {
             background: rgba(16, 185, 129, 0.15);
-            border: 2px solid rgba(16, 185, 129, 0.4);
+            border: 2px solid rgba(16, 185, 129, 0.45);
             color: #10b981;
         }
         .success-icon.pending {
             background: rgba(251, 191, 36, 0.15);
-            border: 2px solid rgba(251, 191, 36, 0.4);
+            border: 2px solid rgba(251, 191, 36, 0.45);
             color: #fbbf24;
         }
         .success-icon.error {
             background: rgba(255, 70, 85, 0.15);
-            border: 2px solid rgba(255, 70, 85, 0.4);
+            border: 2px solid rgba(255, 70, 85, 0.45);
             color: #ff4655;
+        }
+        .success-plan-pill {
+            display: inline-block;
+            margin-bottom: 14px;
         }
         .success-card h1 {
             font-family: 'Outfit', sans-serif;
@@ -73,59 +77,77 @@
             margin-bottom: 12px;
         }
         .success-card p {
-            color: rgba(255,255,255,0.7);
+            color: rgba(255,255,255,0.75);
             font-size: 1rem;
             line-height: 1.6;
             margin-bottom: 8px;
+        }
+        .success-meta {
+            margin-top: 18px;
+            padding: 14px 16px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 10px;
+            font-size: 0.9rem;
+            color: rgba(255,255,255,0.8);
+            text-align: left;
+            display: none;
         }
         .success-actions {
             display: flex;
             flex-direction: column;
             gap: 12px;
-            margin-top: 32px;
+            margin-top: 28px;
         }
         .success-actions .btn-val-primary,
         .success-actions .btn-val-neutral {
             padding: 14px 28px;
             text-decoration: none;
             font-size: 14px;
+            width: 100%;
+            cursor: pointer;
         }
         .sync-status {
-            font-size: 0.85rem;
-            color: rgba(255,255,255,0.5);
-            margin-top: 20px;
+            font-size: 0.88rem;
+            color: rgba(255,255,255,0.55);
+            margin-top: 16px;
         }
         .sync-status.syncing { color: #fbbf24; }
         .sync-status.synced { color: #10b981; }
         .sync-status.failed { color: #ff4655; }
         @media (max-width: 600px) {
-            .success-card { padding: 36px 24px; }
+            .success-card { padding: 34px 22px; }
             .success-card h1 { font-size: 1.4rem; }
         }
     </style>
 </head>
 <body>
-    <!-- Header -->
     <header>
         <div class="container header-container">
             <a href="/" class="logo">
                 <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
                 <div class="site-name">VALVOICE</div>
             </a>
+            <div class="nav-btns">
+                <a href="/account" class="vv-signin-btn">Account</a>
+            </div>
         </div>
     </header>
 
     <div class="success-container">
         <div class="success-card" id="success-card">
-            <!-- Default: loading state -->
             <div class="success-icon pending" id="success-icon">
                 <i class="fas fa-spinner fa-spin"></i>
             </div>
-            <h1 id="success-title">Processing Your Purchase...</h1>
-            <p id="success-message">Please wait while we verify your payment.</p>
+            <div class="success-plan-pill" id="success-plan-pill" style="display:none;"></div>
+            <h1 id="success-title">Verifying Payment...</h1>
+            <p id="success-message">Please wait while we verify your payment and synchronize your membership with our servers.</p>
             <div class="sync-status syncing" id="sync-status">Verifying payment status...</div>
+            <div class="success-meta" id="success-meta"></div>
             <div class="success-actions" id="success-actions" style="display:none;">
-                <a href="/download" class="btn-val-primary">Download ValVoice</a>
+                <button type="button" id="recheck-btn" class="btn-val-primary" style="display:none;">Recheck Status</button>
+                <a href="/account" id="account-btn" class="btn-val-primary" style="display:none;">View Account &amp; Membership</a>
+                <a href="/download" id="download-btn" class="btn-val-neutral">Download ValVoice</a>
                 <a href="/" class="btn-val-neutral">Back to Home</a>
             </div>
         </div>
@@ -133,89 +155,236 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
     <script>
-    (async function () {
+    (function () {
         const iconEl    = document.getElementById('success-icon');
+        const pillEl    = document.getElementById('success-plan-pill');
         const titleEl   = document.getElementById('success-title');
         const msgEl     = document.getElementById('success-message');
         const statusEl  = document.getElementById('sync-status');
+        const metaEl    = document.getElementById('success-meta');
         const actionsEl = document.getElementById('success-actions');
+        const recheckBtn = document.getElementById('recheck-btn');
+        const accountBtn = document.getElementById('account-btn');
+        const downloadBtn = document.getElementById('download-btn');
 
-        function showSuccess(tier) {
-            const tierLabel = tier === 'free' ? 'Free' : tier === 'pro' ? 'Pro' : 'Premium';
+        const params = new URLSearchParams(window.location.search);
+        const txnHint = params.get('_ptxn') || params.get('txn') || null;
+        let _sb = null;
+        let _pollAttempts = 0;
+        const MAX_AUTO_POLLS = 4;
+
+        function escapeText(s) {
+            return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function formatDate(iso) {
+            if (!iso) return null;
+            try {
+                const d = new Date(iso);
+                return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+            } catch {
+                return null;
+            }
+        }
+
+        function showVerifying(subtext) {
+            iconEl.className = 'success-icon pending';
+            iconEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            pillEl.style.display = 'none';
+            titleEl.textContent = 'Verifying Payment...';
+            msgEl.textContent = 'Please wait while we confirm your payment and check your authoritative membership status.';
+            statusEl.className = 'sync-status syncing';
+            statusEl.textContent = subtext || 'Verifying payment with server...';
+            metaEl.style.display = 'none';
+            actionsEl.style.display = 'none';
+        }
+
+        function showSuccess(tier, account) {
+            const ent = account?.entitlement;
+            const isLifetime = Boolean(ent?.plan === 'lifetime' || account?.is_lifetime);
+            const planLabel = ent?.plan_label || (tier === 'pro' ? 'Pro' : 'Free');
+            const badgeText = ent?.badge_label || (isLifetime ? 'LIFETIME' : 'PRO');
+            const renewalStr = formatDate(ent?.renewal_date);
+
             iconEl.className = 'success-icon ok';
             iconEl.innerHTML = '<i class="fas fa-check"></i>';
-            titleEl.textContent = 'Payment Successful!';
-            msgEl.textContent = `Your ValVoice ${tierLabel} access is now active. Download or open ValVoice to start using your upgraded features.`;
+            pillEl.style.display = 'inline-block';
+            pillEl.innerHTML = `<span class="vv-plan-badge ${isLifetime ? 'vv-badge-lifetime' : 'vv-badge-pro'}">${escapeText(badgeText)}</span>`;
+            titleEl.textContent = 'Pro Access Activated!';
+            msgEl.textContent = isLifetime
+                ? 'Your Lifetime Member license is active permanently with no renewal dates or recurring charges.'
+                : `Your ${planLabel} membership is now active${renewalStr ? ` and renews on ${renewalStr}` : ''}.`;
             statusEl.className = 'sync-status synced';
-            statusEl.textContent = 'Entitlement verified ✓';
+            statusEl.textContent = 'Server entitlement verified';
+
+            if (account?.user?.display_id) {
+                metaEl.style.display = 'block';
+                metaEl.innerHTML = `
+                  <div><strong>Plan:</strong> ${escapeText(planLabel)}</div>
+                  <div><strong>Account ID:</strong> <code>${escapeText(account.user.display_id)}</code></div>
+                `;
+            }
+
+            recheckBtn.style.display = 'none';
+            accountBtn.style.display = 'inline-flex';
+            downloadBtn.style.display = 'inline-flex';
             actionsEl.style.display = 'flex';
         }
 
-        function showPending() {
+        function showPending(detail, canAutoRetry) {
             iconEl.className = 'success-icon pending';
             iconEl.innerHTML = '<i class="fas fa-clock"></i>';
-            titleEl.textContent = 'Payment Being Processed';
-            msgEl.textContent = 'Your payment is being processed. This usually takes a few moments. Your access will be activated automatically once confirmed.';
+            pillEl.style.display = 'inline-block';
+            pillEl.innerHTML = '<span class="vv-plan-badge vv-badge-warn">SYNC PENDING</span>';
+            titleEl.textContent = 'Payment Received, Awaiting Entitlement Synchronization';
+            msgEl.textContent = detail || 'Your payment was received and is waiting for final entitlement synchronization from Paddle. Pro access will unlock as soon as the backend verifies it.';
             statusEl.className = 'sync-status syncing';
-            statusEl.textContent = 'Payment pending — check back shortly';
+            statusEl.textContent = canAutoRetry
+                ? `Waiting for entitlement synchronization (checking again shortly)...`
+                : 'Still waiting for synchronization — click Recheck Status to verify again.';
+            metaEl.style.display = 'none';
+            recheckBtn.style.display = 'inline-flex';
+            recheckBtn.textContent = 'Recheck Status';
+            accountBtn.style.display = 'inline-flex';
+            downloadBtn.style.display = 'inline-flex';
             actionsEl.style.display = 'flex';
         }
 
-        function showError(detail) {
+        function showError(detail, opts = {}) {
             iconEl.className = 'success-icon error';
             iconEl.innerHTML = '<i class="fas fa-exclamation-triangle"></i>';
-            titleEl.textContent = 'Verification Issue';
-            msgEl.textContent = detail || 'We could not verify your payment at this time. If you completed payment, your access will be activated automatically via our payment processor.';
+            pillEl.style.display = 'inline-block';
+            pillEl.innerHTML = '<span class="vv-plan-badge vv-badge-warn">ATTENTION NEEDED</span>';
+            titleEl.textContent = opts.title || 'Payment Unsuccessful or Requiring Attention';
+            msgEl.textContent = detail || 'We could not verify an active Pro entitlement for this transaction. If payment failed or was canceled, you can retry checkout or contact support.';
             statusEl.className = 'sync-status failed';
-            statusEl.textContent = 'Could not sync — the Paddle webhook will handle activation';
+            statusEl.textContent = opts.statusText || 'Entitlement not activated';
+            metaEl.style.display = 'none';
+            recheckBtn.style.display = 'inline-flex';
+            recheckBtn.textContent = opts.retryLabel || 'Retry Verification';
+            accountBtn.style.display = 'inline-flex';
+            downloadBtn.style.display = 'none';
             actionsEl.style.display = 'flex';
         }
 
-        try {
-            // 1. Fetch public config
+        async function ensureClient() {
+            if (_sb) return _sb;
             const configResp = await fetch('/api/config');
-            if (!configResp.ok) throw new Error('Config unavailable');
+            if (!configResp.ok) throw new Error('Unable to load configuration');
             const config = await configResp.json();
-
-            // 2. Restore Supabase session
-            const sb = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
-            const { data: sessionData } = await sb.auth.getSession();
-            const session = sessionData?.session;
-
-            if (!session) {
-                // No session — user might have cleared cookies or opened in a new tab
-                showPending();
-                statusEl.textContent = 'Not signed in — sign in to ValVoice desktop app to verify your entitlement';
-                return;
-            }
-
-            // 3. Call entitlement sync to trigger server-side reconciliation
-            statusEl.textContent = 'Syncing entitlement...';
-            const syncResp = await fetch('/api/entitlements/sync', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${session.access_token}`,
-                },
-            });
-
-            if (syncResp.ok) {
-                const syncData = await syncResp.json();
-                if (syncData.tier && syncData.tier !== 'free') {
-                    showSuccess(syncData.tier);
-                } else {
-                    // Paddle webhook may not have arrived yet
-                    showPending();
-                }
-            } else {
-                // Sync failed — webhook will handle it
-                showPending();
-                statusEl.textContent = 'Sync pending — your payment is confirmed and will be processed shortly';
-            }
-        } catch (err) {
-            console.error('[Success] Error:', err.message);
-            showError();
+            _sb = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
+            return _sb;
         }
+
+        async function runVerification() {
+            try {
+                showVerifying('Checking session and reconciling payment...');
+                const sb = await ensureClient();
+                const { data: sessionData } = await sb.auth.getSession();
+                const session = sessionData?.session;
+
+                if (!session) {
+                    showError(
+                        'You are not signed in on this browser. Please sign in to verify your payment and view your active entitlement.',
+                        {
+                            title: 'Sign In Required to Verify Payment',
+                            statusText: 'No active session found',
+                            retryLabel: 'Go to Account & Sign In',
+                        }
+                    );
+                    recheckBtn.onclick = () => { window.location.href = '/account'; };
+                    return;
+                }
+
+                const syncResp = await fetch('/api/entitlements/sync', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session.access_token}`,
+                    },
+                    body: JSON.stringify(txnHint ? { transaction_id: txnHint } : {}),
+                });
+
+                const syncData = await syncResp.json().catch(() => ({}));
+
+                if (!syncResp.ok) {
+                    showError(
+                        syncData.error || `Server verification returned an error (HTTP ${syncResp.status}). Please retry verification in a moment.`,
+                        {
+                            title: 'Payment Verification Requires Attention',
+                            statusText: `Verification request failed (HTTP ${syncResp.status})`,
+                            retryLabel: 'Retry Verification',
+                        }
+                    );
+                    recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                    return;
+                }
+
+                const account = syncData.account || null;
+                const entStatus = account?.entitlement?.status || 'active';
+
+                if (syncData.tier === 'pro') {
+                    showSuccess(syncData.tier, account);
+                    return;
+                }
+
+                if (entStatus === 'refunded' || entStatus === 'disputed' || entStatus === 'paused' || entStatus === 'canceled' || entStatus === 'revoked') {
+                    showError(
+                        `Your subscription or transaction status is currently "${entStatus.replace(/_/g, ' ')}". Please check your Account page or try another payment method.`,
+                        {
+                            title: 'Payment Requires Attention',
+                            statusText: `Current status: ${entStatus}`,
+                            retryLabel: 'Recheck Status',
+                        }
+                    );
+                    recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                    return;
+                }
+
+                // Only show pending synchronization when a payment hint exists or server reports sync_pending
+                const isAwaitingSync = Boolean(txnHint || account?.sync_state === 'sync_pending');
+                if (isAwaitingSync && _pollAttempts < MAX_AUTO_POLLS) {
+                    _pollAttempts += 1;
+                    showPending(null, true);
+                    recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                    setTimeout(runVerification, 3000);
+                    return;
+                }
+
+                if (isAwaitingSync) {
+                    showPending(
+                        'Your payment has been noted, and webhook synchronization is taking slightly longer than usual. Click Recheck Status or visit your Account page.',
+                        false
+                    );
+                    recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                    return;
+                }
+
+                // No completed payment or active entitlement found after sync
+                showError(
+                    'No completed payment or active Pro entitlement was found for your account yet. If you abandoned checkout or your payment failed, no charge was applied.',
+                    {
+                        title: 'Payment Not Completed Yet',
+                        statusText: 'Current tier: Free Plan',
+                        retryLabel: 'Recheck Status',
+                    }
+                );
+                recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+            } catch (err) {
+                console.error('[Success] Verification error:', err.message);
+                showError(
+                    'A network error occurred while checking your entitlement status. Click Retry Verification to try again.',
+                    {
+                        title: 'Verification Connection Error',
+                        statusText: 'Unable to reach verification server',
+                        retryLabel: 'Retry Verification',
+                    }
+                );
+                recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+            }
+        }
+
+        runVerification();
     })();
     </script>
 </body>

@@ -1601,11 +1601,707 @@ a.clickable-step:hover {
     font-weight: 600;
 }
 
-@media (max-width: 480px) {
+/* ==========================================================================
+   ValVoice Account Menu, Membership Badges & Account Dashboard
+   ========================================================================== */
+
+.nav-btns {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.vv-signin-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: rgba(255, 70, 85, 0.14);
+    border: 1px solid rgba(255, 70, 85, 0.4);
+    color: #fff;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: var(--transition);
+    white-space: nowrap;
+}
+
+.vv-signin-btn:hover {
+    background: var(--valorant-red);
+    border-color: var(--valorant-red);
+    box-shadow: 0 4px 16px rgba(255, 70, 85, 0.35);
+}
+
+.vv-account-menu-wrap {
+    position: relative;
+}
+
+.vv-account-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px 5px 6px;
+    background: rgba(18, 25, 38, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    color: #fff;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    transition: var(--transition);
+    max-width: 100%;
+}
+
+.vv-account-trigger:hover {
+    border-color: rgba(255, 70, 85, 0.45);
+    background: rgba(26, 35, 52, 0.95);
+}
+
+.vv-account-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #ff4655, #b91c2c);
+    color: #fff;
+    font-family: 'Outfit', sans-serif;
+    font-weight: 700;
+    font-size: 0.8rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.vv-auth-user-email {
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 0.82rem;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vv-account-chevron {
+    font-size: 0.68rem;
+    color: rgba(255, 255, 255, 0.55);
+    margin-right: 2px;
+}
+
+.vv-plan-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.vv-badge-free {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.vv-badge-pro {
+    background: rgba(255, 70, 85, 0.18);
+    color: #ff6b77;
+    border: 1px solid rgba(255, 70, 85, 0.48);
+    box-shadow: 0 0 12px rgba(255, 70, 85, 0.18);
+}
+
+.vv-badge-lifetime {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.18);
+}
+
+.vv-badge-warn {
+    background: rgba(251, 191, 36, 0.16);
+    color: #fcd34d;
+    border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.vv-badge-loading {
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.vv-account-dropdown {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    width: 300px;
+    max-width: calc(100vw - 24px);
+    background: rgba(11, 16, 26, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(20px);
+    z-index: 10002;
+    overflow: hidden;
+    text-align: left;
+}
+
+.vv-dropdown-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.vv-dropdown-email-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.vv-dropdown-email {
+    color: #fff;
+    font-size: 0.86rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vv-dropdown-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.65);
+    margin-bottom: 4px;
+}
+
+.vv-dropdown-meta code {
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.07);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.74rem;
+}
+
+.vv-dropdown-status {
+    font-size: 0.76rem;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.vv-dropdown-actions,
+.vv-dropdown-footer {
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.vv-dropdown-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vv-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 12px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.86);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.86rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    text-align: left;
+    transition: background 0.18s ease, color 0.18s ease;
+}
+
+.vv-menu-item:hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: #fff;
+}
+
+.vv-menu-item i {
+    width: 16px;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.vv-menu-upgrade {
+    color: #ff6b77;
+}
+
+.vv-menu-upgrade i {
+    color: #ff4655;
+}
+
+.vv-menu-danger:hover {
+    background: rgba(255, 70, 85, 0.14);
+    color: #ff8c95;
+}
+
+.vv-menu-danger:hover i {
+    color: #ff4655;
+}
+
+/* Pricing Member Banner */
+.vv-pricing-member-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: rgba(18, 25, 38, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 14px 20px;
+    margin-bottom: 24px;
+}
+
+.vv-pricing-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.vv-pricing-banner-left strong {
+    display: block;
+    color: #fff;
+    font-size: 0.95rem;
+}
+
+.vv-pricing-banner-left span {
+    font-size: 0.84rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.vv-pricing-banner-link {
+    color: #ff4655;
+    font-weight: 600;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Account Dashboard Page */
+.vv-account-page {
+    padding-top: 118px;
+    padding-bottom: 90px;
+    min-height: 82vh;
+}
+
+.vv-account-container {
+    max-width: 980px;
+}
+
+.vv-account-page-header {
+    margin-bottom: 28px;
+}
+
+.vv-eyebrow {
+    display: inline-block;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--valorant-red);
+    margin-bottom: 6px;
+}
+
+.vv-account-page-header h1 {
+    font-size: 2.3rem;
+    color: #fff;
+    margin-bottom: 6px;
+}
+
+.vv-account-page-header p {
+    color: rgba(255, 255, 255, 0.68);
+}
+
+.vv-account-root {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.vv-account-hero-card,
+.vv-account-card {
+    background: var(--valorant-card);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+    padding: 28px;
+    backdrop-filter: blur(14px);
+}
+
+.vv-account-hero-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+}
+
+.vv-hero-pro {
+    border-color: rgba(255, 70, 85, 0.35);
+    box-shadow: 0 12px 36px rgba(255, 70, 85, 0.12);
+}
+
+.vv-hero-lifetime {
+    border-color: rgba(245, 158, 11, 0.42);
+    box-shadow: 0 12px 36px rgba(245, 158, 11, 0.12);
+}
+
+.vv-hero-badges {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.vv-status-pill {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+
+.vv-pill-ok {
+    background: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.vv-pill-lifetime {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.vv-pill-warn {
+    background: rgba(251, 191, 36, 0.14);
+    color: #fcd34d;
+    border: 1px solid rgba(251, 191, 36, 0.38);
+}
+
+.vv-pill-danger {
+    background: rgba(255, 70, 85, 0.15);
+    color: #ff8c95;
+    border: 1px solid rgba(255, 70, 85, 0.4);
+}
+
+.vv-pill-muted {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.vv-hero-identity h2 {
+    font-size: 1.75rem;
+    color: #fff;
+    margin-bottom: 10px;
+}
+
+.vv-identity-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.9rem;
+}
+
+.vv-identity-meta code {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 2px 8px;
+    border-radius: 5px;
+}
+
+.vv-copy-btn {
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.6);
+    cursor: pointer;
+    margin-left: 4px;
+}
+
+.vv-copy-btn:hover {
+    color: #fff;
+}
+
+.vv-hero-actions,
+.vv-account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.vv-hero-actions .btn-val-primary,
+.vv-hero-actions .btn-val-neutral,
+.vv-account-actions .btn-val-primary,
+.vv-account-actions .btn-val-neutral {
+    padding: 12px 22px;
+    font-size: 0.85rem;
+    letter-spacing: 1.2px;
+}
+
+.vv-account-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+}
+
+.vv-account-card h3 {
+    font-size: 1.15rem;
+    color: #fff;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.vv-account-card h3 i {
+    color: var(--valorant-red);
+}
+
+.vv-detail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.vv-detail-list > div {
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vv-detail-list > div:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.vv-detail-list dt {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: rgba(255, 255, 255, 0.5);
+    margin-bottom: 4px;
+}
+
+.vv-detail-list dd {
+    font-size: 0.96rem;
+    color: #fff;
+    font-weight: 500;
+}
+
+.vv-cap {
+    text-transform: capitalize;
+}
+
+.vv-muted-dd {
+    color: rgba(255, 255, 255, 0.65) !important;
+    font-size: 0.88rem !important;
+    font-weight: 400 !important;
+}
+
+.vv-inline-link {
+    color: #ff6b77;
+    text-decoration: underline;
+}
+
+.vv-billing-links {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.vv-quota-box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+}
+
+.vv-quota-unlimited {
+    border-color: rgba(16, 185, 129, 0.28);
+    background: rgba(16, 185, 129, 0.06);
+}
+
+.vv-quota-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.vv-quota-label {
+    font-size: 0.86rem;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.vv-quota-value {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 700;
+    color: #fff;
+}
+
+.vv-quota-bar {
+    height: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0;
+}
+
+.vv-quota-fill {
+    height: 100%;
+    background: var(--valorant-red);
+}
+
+.vv-quota-note {
+    font-size: 0.83rem;
+    color: rgba(255, 255, 255, 0.62);
+    line-height: 1.5;
+}
+
+.vv-account-features {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vv-account-features li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.93rem;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.vv-feat-ok {
+    color: #10b981;
+}
+
+.vv-feat-info {
+    color: #fbbf24;
+}
+
+.vv-feat-locked {
+    color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.vv-feat-tag {
+    margin-left: auto;
+    font-size: 0.7rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 70, 85, 0.14);
+    color: #ff6b77;
+    border: 1px solid rgba(255, 70, 85, 0.3);
+}
+
+.vv-account-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px 20px;
+    border-radius: 14px;
+    font-size: 0.93rem;
+}
+
+.vv-account-notice i {
+    margin-top: 3px;
+    font-size: 1.1rem;
+}
+
+.vv-notice-warn {
+    background: rgba(251, 191, 36, 0.12);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    color: #fef3c7;
+}
+
+.vv-notice-warn i { color: #fbbf24; }
+
+.vv-notice-danger {
+    background: rgba(255, 70, 85, 0.12);
+    border: 1px solid rgba(255, 70, 85, 0.35);
+    color: #ffe4e6;
+}
+
+.vv-notice-danger i { color: #ff4655; }
+
+.vv-notice-muted {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.vv-account-loading-card,
+.vv-account-signedout,
+.vv-account-error-card {
+    text-align: center;
+    padding: 48px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+}
+
+.vv-account-state-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: rgba(255, 70, 85, 0.14);
+    border: 1px solid rgba(255, 70, 85, 0.35);
+    color: var(--valorant-red);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+}
+
+.vv-icon-warn {
+    background: rgba(251, 191, 36, 0.14);
+    border-color: rgba(251, 191, 36, 0.35);
+    color: #fbbf24;
+}
+
+@media (max-width: 768px) {
+    .vv-account-grid {
+        grid-template-columns: 1fr;
+    }
+    .vv-account-page-header h1 {
+        font-size: 1.85rem;
+    }
+}
+
+@media (max-width: 560px) {
     .vv-auth-dialog {
         padding: 32px 24px;
     }
     .vv-auth-user-email {
         display: none;
+    }
+    .vv-account-trigger {
+        padding: 4px 8px 4px 4px;
+        gap: 6px;
+    }
+    .vv-account-hero-card,
+    .vv-account-card {
+        padding: 20px;
     }
 }

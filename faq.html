@@ -61,6 +61,13 @@
             </nav>
             
             <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
                 <button class="mobile-menu-btn" id="mobile-menu-toggle">
                     <i class="fas fa-bars"></i>
                 </button>
@@ -211,7 +218,10 @@
         </div>
     </footer>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
     <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
 </body>
 </html>
 

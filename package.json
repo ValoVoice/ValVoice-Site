@@ -6,10 +6,12 @@
     "node": "22.x"
   },
   "scripts": {
-    "test": "node --test tests/schema.test.js tests/phase2.test.js tests/domain-migration.test.js",
+    "test": "node --test tests/schema.test.js tests/phase2.test.js tests/phase3.test.js tests/domain-migration.test.js tests/phase4-fulfillment.test.js",
     "test:schema": "node --test tests/schema.test.js",
     "test:phase2": "node --test tests/phase2.test.js",
-    "test:domain": "node --test tests/domain-migration.test.js"
+    "test:phase3": "node --test tests/phase3.test.js",
+    "test:domain": "node --test tests/domain-migration.test.js",
+    "test:phase4": "node --test tests/phase4-fulfillment.test.js"
   },
   "private": true
 }

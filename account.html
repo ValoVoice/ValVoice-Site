@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Account &amp; Membership | ValVoice</title>
+    <meta name="description" content="Manage your ValVoice account, check your membership tier, subscription renewal date, and account ID.">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">VALVOICE</div>
+            </a>
+
+            <nav id="main-nav">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle Navigation Menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="vv-account-page">
+        <div class="container vv-account-container">
+            <div class="vv-account-page-header">
+                <div>
+                    <span class="vv-eyebrow">ValVoice Account</span>
+                    <h1>Membership &amp; Entitlements</h1>
+                    <p>Server-verified subscription status, feature access, and account identity.</p>
+                </div>
+            </div>
+
+            <div id="vv-account-root" class="vv-account-root" aria-live="polite">
+                <div class="vv-account-card vv-account-loading-card">
+                    <div class="vv-auth-spinner"></div>
+                    <p>Loading verified membership status...</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Transform your Valorant experience with real-time text-to-voice conversion for in-game chat.</p>
+                    <div class="social-links">
+                        <a href="https://discord.gg/HdSnWzYkP" target="_blank" rel="noopener noreferrer"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/index.html"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/HdSnWzYkP" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+    <script>
+    (function () {
+      const root = document.getElementById('vv-account-root');
+      let _syncing = false;
+
+      function renderAccountPage() {
+        const A = window.ValVoiceAccount;
+        const Auth = window.ValVoiceAuth;
+        if (!A || !Auth || !root) return;
+
+        const esc = A.escapeHtml;
+        const { account, loading, error } = A.getState();
+
+        if (!Auth.isAuthenticated()) {
+          root.innerHTML = `
+            <div class="vv-account-card vv-account-signedout">
+              <div class="vv-account-state-icon"><i class="fas fa-user-lock"></i></div>
+              <h2>Sign in to view your ValVoice account</h2>
+              <p>Access your Free, Pro, or Lifetime membership details, account ID, and subscription renewal information.</p>
+              <div class="vv-account-actions">
+                <button type="button" id="vv-page-signin-btn" class="btn-val-primary">Sign In with Email</button>
+                <a href="/pricing.html" class="btn-val-neutral">View Plans</a>
+              </div>
+            </div>
+          `;
+          document.getElementById('vv-page-signin-btn')?.addEventListener('click', () => {
+            Auth.showModal(() => A.refreshAccount({ sync: false }));
+          });
+          return;
+        }
+
+        if ((loading || _syncing) && !account) {
+          root.innerHTML = `
+            <div class="vv-account-card vv-account-loading-card">
+              <div class="vv-auth-spinner"></div>
+              <p>Verifying your authoritative membership status...</p>
+            </div>
+          `;
+          return;
+        }
+
+        if (error && !account) {
+          root.innerHTML = `
+            <div class="vv-account-card vv-account-error-card">
+              <div class="vv-account-state-icon vv-icon-warn"><i class="fas fa-exclamation-triangle"></i></div>
+              <h2>Unable to verify account status</h2>
+              <p>${esc(error)}</p>
+              <div class="vv-account-actions">
+                <button type="button" id="vv-page-retry-btn" class="btn-val-primary">Retry Verification</button>
+                <button type="button" id="vv-page-signout-btn" class="btn-val-neutral">Sign Out</button>
+              </div>
+            </div>
+          `;
+          document.getElementById('vv-page-retry-btn')?.addEventListener('click', () => triggerSync());
+          document.getElementById('vv-page-signout-btn')?.addEventListener('click', () => Auth.signOut());
+          return;
+        }
+
+        if (!account) return;
+
+        const ent = account.entitlement;
+        const user = account.user;
+        const sub = account.subscription;
+        const mgmt = account.management;
+        const quota = account.quota;
+        const latestPurchase = account.latest_purchase;
+        const isPro = ent.tier === 'pro';
+        const isLifetime = ent.plan === 'lifetime';
+
+        let badgeClass = 'vv-badge-free';
+        if (isLifetime) badgeClass = 'vv-badge-lifetime';
+        else if (isPro && (ent.status === 'past_due' || ent.status === 'canceled_at_period_end')) badgeClass = 'vv-badge-warn';
+        else if (isPro) badgeClass = 'vv-badge-pro';
+        else if (ent.status === 'sync_pending') badgeClass = 'vv-badge-warn';
+
+        let statusPillText = 'Active';
+        let statusPillClass = 'vv-pill-ok';
+        let noticeBanner = '';
+
+        if (isLifetime) {
+          statusPillText = 'Permanent Access';
+          statusPillClass = 'vv-pill-lifetime';
+        } else if (isPro && ent.status === 'canceled_at_period_end') {
+          statusPillText = 'Cancels at Period End';
+          statusPillClass = 'vv-pill-warn';
+          const endStr = A.formatDate(ent.access_end_date) || 'period end';
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-warn">
+              <i class="fas fa-clock"></i>
+              <div>
+                <strong>Subscription canceled at period end.</strong>
+                Your Pro features remain active until <strong>${esc(endStr)}</strong>. No future renewals will be billed.
+              </div>
+            </div>
+          `;
+        } else if (isPro && ent.status === 'past_due') {
+          statusPillText = 'Past Due';
+          statusPillClass = 'vv-pill-warn';
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-warn">
+              <i class="fas fa-exclamation-circle"></i>
+              <div>
+                <strong>Payment requires attention.</strong>
+                Your Pro access is temporarily active during the grace period. Update your payment method to avoid interruption.
+              </div>
+            </div>
+          `;
+        } else if (!isPro && ent.status === 'sync_pending') {
+          statusPillText = 'Synchronization Pending';
+          statusPillClass = 'vv-pill-warn';
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-warn">
+              <i class="fas fa-sync-alt fa-spin"></i>
+              <div>
+                <strong>Payment received — awaiting entitlement synchronization.</strong>
+                Your completed purchase has been detected and is being finalized. Click Sync Status below to recheck immediately.
+              </div>
+            </div>
+          `;
+        } else if (!isPro && ent.status === 'expired') {
+          statusPillText = 'Expired';
+          statusPillClass = 'vv-pill-muted';
+          const endStr = A.formatDate(ent.ended_at);
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-muted">
+              <i class="fas fa-history"></i>
+              <div>
+                <strong>Previous Pro subscription expired${endStr ? ` on ${esc(endStr)}` : ''}.</strong>
+                Your account is currently on the Free Plan. Upgrade anytime to restore all Pro voices and unlimited narration.
+              </div>
+            </div>
+          `;
+        } else if (!isPro && ent.status === 'canceled') {
+          statusPillText = 'Canceled';
+          statusPillClass = 'vv-pill-muted';
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-muted">
+              <i class="fas fa-ban"></i>
+              <div>
+                <strong>Subscription canceled.</strong>
+                Your account has returned to the Free Plan.
+              </div>
+            </div>
+          `;
+        } else if (!isPro && ent.status === 'paused') {
+          statusPillText = 'Paused';
+          statusPillClass = 'vv-pill-warn';
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-warn">
+              <i class="fas fa-pause-circle"></i>
+              <div>
+                <strong>Subscription paused.</strong>
+                Premium access is suspended while your subscription is paused.
+              </div>
+            </div>
+          `;
+        } else if (!isPro && (ent.status === 'refunded' || ent.status === 'disputed' || ent.status === 'revoked')) {
+          statusPillText = ent.status === 'disputed' ? 'Disputed' : 'Refunded';
+          statusPillClass = 'vv-pill-danger';
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-danger">
+              <i class="fas fa-times-circle"></i>
+              <div>
+                <strong>Paid entitlement is no longer active (${esc(statusPillText)}).</strong>
+                Your account is currently on the Free Plan.
+              </div>
+            </div>
+          `;
+        }
+
+        // Billing rows
+        const billingIntervalLabel =
+          ent.billing_interval === 'monthly' ? 'Monthly Subscription' :
+          ent.billing_interval === 'annual' ? 'Annual Subscription' :
+          ent.billing_interval === 'one_time' ? 'One-Time Lifetime Purchase' :
+          'None (Free Plan)';
+
+        let cycleDateLabel = 'Billing Status';
+        let cycleDateValue = 'No recurring charges';
+        if (isLifetime) {
+          cycleDateLabel = 'Access Duration';
+          cycleDateValue = 'Permanent access — no renewal date';
+        } else if (isPro && ent.status === 'canceled_at_period_end') {
+          cycleDateLabel = 'Access Active Until';
+          cycleDateValue = A.formatDate(ent.access_end_date) || 'End of billing period';
+        } else if (isPro) {
+          cycleDateLabel = 'Next Renewal Date';
+          cycleDateValue = A.formatDate(ent.renewal_date) || 'Active';
+        } else if (ent.ended_at) {
+          cycleDateLabel = 'Previous Access Ended';
+          cycleDateValue = A.formatDate(ent.ended_at) || 'Ended';
+        }
+
+        const purchaseMoney = latestPurchase ? A.formatMoney(latestPurchase.amount_cents, latestPurchase.currency) : null;
+        const purchaseDate = latestPurchase ? A.formatDate(latestPurchase.created_at) : null;
+
+        // Quota presentation (strictly server-backed, zero invented limits!)
+        let quotaHtml = '';
+        if (quota.unlimited) {
+          quotaHtml = `
+            <div class="vv-quota-box vv-quota-unlimited">
+              <div class="vv-quota-top">
+                <span class="vv-quota-label">Weekly Narration Usage</span>
+                <span class="vv-quota-value">Unlimited</span>
+              </div>
+              <p class="vv-quota-note">Your ${esc(ent.plan_label)} membership includes unlimited narration messages.</p>
+            </div>
+          `;
+        } else if (quota.tracked_on_server && quota.weekly_limit !== null && quota.remaining !== null) {
+          const pct = Math.max(0, Math.min(100, Math.round((quota.remaining / quota.weekly_limit) * 100)));
+          quotaHtml = `
+            <div class="vv-quota-box">
+              <div class="vv-quota-top">
+                <span class="vv-quota-label">Weekly Narration Remaining</span>
+                <span class="vv-quota-value">${esc(quota.remaining)} / ${esc(quota.weekly_limit)}</span>
+              </div>
+              <div class="vv-quota-bar"><div class="vv-quota-fill" style="width:${pct}%"></div></div>
+              <p class="vv-quota-note">${esc(quota.note || '')}</p>
+            </div>
+          `;
+        } else {
+          quotaHtml = `
+            <div class="vv-quota-box">
+              <div class="vv-quota-top">
+                <span class="vv-quota-label">Weekly Narration Usage</span>
+                <span class="vv-quota-value">Limited Weekly Plan</span>
+              </div>
+              <p class="vv-quota-note">${esc(quota.note || 'Weekly usage is tracked locally in the ValVoice desktop application.')}</p>
+            </div>
+          `;
+        }
+
+        const featuresHtml = isPro
+          ? `
+            <li><i class="fas fa-check vv-feat-ok"></i> Full 30+ AI Agent Voice Library</li>
+            <li><i class="fas fa-check vv-feat-ok"></i> Unlimited Weekly Narration</li>
+            <li><i class="fas fa-check vv-feat-ok"></i> All Custom Profile Avatars</li>
+            <li><i class="fas fa-check vv-feat-ok"></i> ${isLifetime ? 'Lifetime Updates &amp; VIP Priority Support' : 'Priority Support &amp; Continuous Updates'}</li>
+          `
+          : `
+            <li><i class="fas fa-check vv-feat-ok"></i> Core Screen OCR &amp; Windows SAPI Voices</li>
+            <li><i class="fas fa-check vv-feat-ok"></i> Starter Trial Agent Voices</li>
+            <li><i class="fas fa-info-circle vv-feat-info"></i> Limited Weekly Narration Quota</li>
+            <li class="vv-feat-locked"><i class="fas fa-lock"></i> Full 30+ AI Agent Voices <span class="vv-feat-tag">Pro</span></li>
+            <li class="vv-feat-locked"><i class="fas fa-lock"></i> Unlimited Narration &amp; Custom Avatars <span class="vv-feat-tag">Pro</span></li>
+          `;
+
+        const manageUrl = mgmt.update_payment_method_url || mgmt.cancel_url;
+
+        root.innerHTML = `
+          ${noticeBanner}
+
+          <section class="vv-account-hero-card ${isLifetime ? 'vv-hero-lifetime' : isPro ? 'vv-hero-pro' : 'vv-hero-free'}">
+            <div class="vv-hero-identity">
+              <div class="vv-hero-badges">
+                <span class="vv-plan-badge ${badgeClass}">${esc(ent.badge_label)}</span>
+                <span class="vv-status-pill ${statusPillClass}">${esc(statusPillText)}</span>
+              </div>
+              <h2>${esc(ent.plan_label)}</h2>
+              <div class="vv-identity-meta">
+                <span><i class="fas fa-envelope"></i> ${esc(user.email || '')}</span>
+                <span><i class="fas fa-fingerprint"></i> Account ID: <code id="vv-display-id-code">${esc(user.display_id)}</code>
+                  <button type="button" id="vv-copy-display-id" class="vv-copy-btn" title="Copy Account ID"><i class="fas fa-copy"></i></button>
+                </span>
+              </div>
+            </div>
+            <div class="vv-hero-actions">
+              ${!isPro ? `<a href="/pricing.html#pricing-plans" class="btn-val-primary">Upgrade to Pro</a>` : ''}
+              ${isPro && !isLifetime && mgmt.available && manageUrl ? `
+                <a href="${esc(manageUrl)}" target="_blank" rel="noopener noreferrer" class="btn-val-primary">Manage Subscription</a>
+              ` : ''}
+              <a href="/download" class="btn-val-neutral">Download App</a>
+              <button type="button" id="vv-account-sync-btn" class="btn-val-neutral" ${_syncing || loading ? 'disabled' : ''}>
+                <i class="fas fa-sync-alt ${_syncing || loading ? 'fa-spin' : ''}"></i> ${_syncing || loading ? 'Syncing...' : 'Sync Status'}
+              </button>
+            </div>
+          </section>
+
+          <div class="vv-account-grid">
+            <section class="vv-account-card">
+              <h3><i class="fas fa-receipt"></i> Plan &amp; Billing</h3>
+              <dl class="vv-detail-list">
+                <div>
+                  <dt>Membership Tier</dt>
+                  <dd>${esc(ent.plan_label)}</dd>
+                </div>
+                <div>
+                  <dt>Billing Interval</dt>
+                  <dd>${esc(billingIntervalLabel)}</dd>
+                </div>
+                <div>
+                  <dt>${esc(cycleDateLabel)}</dt>
+                  <dd>${esc(cycleDateValue)}</dd>
+                </div>
+                ${sub ? `
+                <div>
+                  <dt>Subscription Status</dt>
+                  <dd class="vv-cap">${esc(sub.status.replace(/_/g, ' '))}</dd>
+                </div>
+                ` : ''}
+                ${latestPurchase ? `
+                <div>
+                  <dt>Latest Transaction</dt>
+                  <dd>${esc(purchaseMoney || '')}${purchaseDate ? ` · ${esc(purchaseDate)}` : ''} (${esc(latestPurchase.status)})${latestPurchase.receipt_url ? ` · <a href="${esc(latestPurchase.receipt_url)}" target="_blank" rel="noopener noreferrer" class="vv-inline-link">Receipt</a>` : ''}</dd>
+                </div>
+                ` : ''}
+                ${isPro && !isLifetime && !mgmt.available ? `
+                <div>
+                  <dt>Subscription Management</dt>
+                  <dd class="vv-muted-dd">Self-service portal link unavailable; use your Paddle confirmation email or contact support.</dd>
+                </div>
+                ` : ''}
+                ${isPro && !isLifetime && mgmt.available && mgmt.cancel_url && mgmt.update_payment_method_url ? `
+                <div>
+                  <dt>Billing Actions</dt>
+                  <dd class="vv-billing-links">
+                    <a href="${esc(mgmt.update_payment_method_url)}" target="_blank" rel="noopener noreferrer" class="vv-inline-link">Update Payment Method</a>
+                    <span>·</span>
+                    <a href="${esc(mgmt.cancel_url)}" target="_blank" rel="noopener noreferrer" class="vv-inline-link">Cancel Subscription</a>
+                  </dd>
+                </div>
+                ` : ''}
+              </dl>
+            </section>
+
+            <section class="vv-account-card">
+              <h3><i class="fas fa-sliders-h"></i> Usage &amp; Feature Access</h3>
+              ${quotaHtml}
+              <ul class="vv-account-features">
+                ${featuresHtml}
+              </ul>
+            </section>
+          </div>
+        `;
+
+        document.getElementById('vv-account-sync-btn')?.addEventListener('click', () => triggerSync());
+        document.getElementById('vv-copy-display-id')?.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(user.display_id);
+            const btn = document.getElementById('vv-copy-display-id');
+            if (btn) {
+              btn.innerHTML = '<i class="fas fa-check"></i>';
+              setTimeout(() => { btn.innerHTML = '<i class="fas fa-copy"></i>'; }, 1800);
+            }
+          } catch {}
+        });
+      }
+
+      async function triggerSync() {
+        if (_syncing) return;
+        _syncing = true;
+        renderAccountPage();
+        try {
+          await window.ValVoiceAccount?.refreshAccount({ sync: true });
+        } finally {
+          _syncing = false;
+          renderAccountPage();
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        if (window.ValVoiceAccount) {
+          window.ValVoiceAccount.subscribe(renderAccountPage);
+        }
+        if (window.ValVoiceAuth) {
+          window.ValVoiceAuth.init().then(() => renderAccountPage()).catch(() => renderAccountPage());
+        } else {
+          renderAccountPage();
+        }
+      });
+    })();
+    </script>
+</body>
+</html>

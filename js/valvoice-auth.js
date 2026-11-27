@@ -2,8 +2,7 @@
  * ValVoice Frontend — Supabase Email OTP Authentication Module
  *
  * Provides sign-in, OTP verification, session management, and logout.
- * Requires Supabase JS v2 UMD loaded on the page:
- *   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+ * Integrates with window.ValVoiceAccount for entitlement-driven header UI.
  *
  * Exposes window.ValVoiceAuth
  */
@@ -17,13 +16,10 @@
   let _session = null;
   let _pendingEmail = null;
   let _initPromise = null;
+  let _onAuthSuccess = null;
 
   // ─── Initialisation ──────────────────────────────────────────────────
 
-  /**
-   * Fetches /api/config and initialises the Supabase client.
-   * Safe to call multiple times — returns cached promise.
-   */
   function init() {
     if (_initPromise) return _initPromise;
     _initPromise = _doInit();
@@ -32,6 +28,9 @@
 
   async function _doInit() {
     try {
+      _ensureModalMarkup();
+      _bindModalEvents();
+
       const resp = await fetch('/api/config');
       if (!resp.ok) throw new Error('Failed to fetch configuration');
       _config = await resp.json();
@@ -42,31 +41,37 @@
 
       _client = window.supabase.createClient(_config.supabaseUrl, _config.supabaseAnonKey);
 
-      // Restore existing session
       const { data } = await _client.auth.getSession();
       _session = data?.session || null;
 
-      // Listen for auth state changes (token refresh, sign-out, etc.)
       _client.auth.onAuthStateChange((_event, session) => {
+        const prevUid = _session?.user?.id || null;
+        const nextUid = session?.user?.id || null;
         _session = session;
         _updateAuthUI();
+        if (window.ValVoiceAccount) {
+          if (nextUid && nextUid !== prevUid) {
+            window.ValVoiceAccount.refreshAccount().catch(() => {});
+          } else if (!nextUid) {
+            window.ValVoiceAccount.clear();
+          }
+        }
       });
 
       _updateAuthUI();
+      if (_session?.access_token && window.ValVoiceAccount) {
+        window.ValVoiceAccount.refreshAccount().catch(() => {});
+      }
       return _config;
     } catch (err) {
       console.error('[ValVoiceAuth] Init failed:', err.message);
-      _initPromise = null; // allow retry
+      _initPromise = null;
       throw err;
     }
   }
 
   // ─── OTP Sign-In ─────────────────────────────────────────────────────
 
-  /**
-   * Sends a 6-digit OTP to the given email address.
-   * Handles both new signups and existing users transparently.
-   */
   async function signInWithOtp(email) {
     await init();
     email = email.trim().toLowerCase();
@@ -83,9 +88,6 @@
     _pendingEmail = email;
   }
 
-  /**
-   * Verifies a 6-digit OTP code for the pending email.
-   */
   async function verifyOtp(token) {
     await init();
     if (!_pendingEmail) throw new Error('No pending OTP verification');
@@ -105,13 +107,13 @@
     _session = data?.session || null;
     _pendingEmail = null;
     _updateAuthUI();
+    if (_session?.access_token && window.ValVoiceAccount) {
+      window.ValVoiceAccount.refreshAccount().catch(() => {});
+    }
     _hideModal();
     return _session;
   }
 
-  /**
-   * Resends the OTP to the pending email.
-   */
   async function resendOtp() {
     if (!_pendingEmail) throw new Error('No pending email to resend to');
     return signInWithOtp(_pendingEmail);
@@ -132,6 +134,9 @@
       await _client.auth.signOut();
     }
     _session = null;
+    if (window.ValVoiceAccount) {
+      window.ValVoiceAccount.clear();
+    }
     _updateAuthUI();
   }
 
@@ -155,7 +160,52 @@
 
   // ─── Auth Modal UI ──────────────────────────────────────────────────
 
+  function _ensureModalMarkup() {
+    if (document.getElementById('vv-auth-modal')) return;
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = `
+      <div id="vv-auth-modal" class="vv-auth-modal" style="display:none;">
+        <div class="vv-auth-backdrop"></div>
+        <div class="vv-auth-dialog">
+          <button class="vv-auth-close" aria-label="Close">&times;</button>
+          <div class="vv-auth-logo">
+            <img src="/logo.png" alt="ValVoice" height="36">
+            <span>VALVOICE</span>
+          </div>
+          <div id="vv-auth-step-email" class="vv-auth-step">
+            <h3>Sign In to ValVoice</h3>
+            <p>Enter your email to receive a verification code.</p>
+            <div class="vv-auth-field">
+              <input type="email" id="vv-auth-email" placeholder="you@example.com" autocomplete="email">
+            </div>
+            <button id="vv-auth-send-btn" class="btn-val-primary vv-auth-btn">Send Code</button>
+          </div>
+          <div id="vv-auth-step-otp" class="vv-auth-step" style="display:none;">
+            <h3>Enter Verification Code</h3>
+            <p>We sent a 6-digit code to <strong id="vv-auth-email-display"></strong></p>
+            <div class="vv-auth-field">
+              <input type="text" id="vv-auth-otp" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+            </div>
+            <button id="vv-auth-verify-btn" class="btn-val-primary vv-auth-btn">Verify</button>
+            <div class="vv-auth-resend">
+              <button id="vv-auth-resend-btn" class="vv-auth-link-btn">Resend Code</button>
+              <span> &middot; </span>
+              <button id="vv-auth-back-btn" class="vv-auth-link-btn">Use different email</button>
+            </div>
+          </div>
+          <div id="vv-auth-error" class="vv-auth-error" style="display:none;"></div>
+          <div id="vv-auth-loading" class="vv-auth-loading" style="display:none;">
+            <div class="vv-auth-spinner"></div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrapper.firstElementChild);
+  }
+
   function showModal(callback) {
+    _ensureModalMarkup();
+    _bindModalEvents();
     _onAuthSuccess = callback || null;
     const modal = document.getElementById('vv-auth-modal');
     if (!modal) return;
@@ -164,14 +214,11 @@
     _clearError();
     document.body.style.overflow = 'hidden';
 
-    // Focus email input
     setTimeout(() => {
       const emailInput = document.getElementById('vv-auth-email');
       if (emailInput) emailInput.focus();
     }, 100);
   }
-
-  let _onAuthSuccess = null;
 
   function _hideModal() {
     const modal = document.getElementById('vv-auth-modal');
@@ -193,49 +240,67 @@
     if (otpStep) otpStep.style.display = step === 'otp' ? 'block' : 'none';
   }
 
-  function _showError(msg) {
+  function _showError(msg, isSuccess = false) {
     const el = document.getElementById('vv-auth-error');
-    if (el) { el.textContent = msg; el.style.display = 'block'; }
+    if (el) {
+      el.textContent = msg;
+      el.style.color = isSuccess ? '#10b981' : '#ff8c95';
+      el.style.display = 'block';
+    }
   }
 
   function _clearError() {
     const el = document.getElementById('vv-auth-error');
-    if (el) { el.textContent = ''; el.style.display = 'none'; }
+    if (el) {
+      el.textContent = '';
+      el.style.color = '#ff8c95';
+      el.style.display = 'none';
+    }
   }
 
   function _setLoading(on) {
     const el = document.getElementById('vv-auth-loading');
     if (el) el.style.display = on ? 'flex' : 'none';
-    // Disable buttons during loading
     document.querySelectorAll('.vv-auth-btn').forEach(btn => { btn.disabled = on; });
   }
 
   function _updateAuthUI() {
+    if (window.ValVoiceAccount?.renderHeaderAccount) {
+      window.ValVoiceAccount.renderHeaderAccount();
+      return;
+    }
+
     const indicator = document.getElementById('vv-auth-indicator');
+    const signInBtn = document.getElementById('vv-auth-signin-btn');
     const emailEl = document.getElementById('vv-auth-user-email');
     if (!indicator) return;
 
     if (_session?.user?.email) {
       indicator.style.display = 'flex';
+      if (signInBtn) signInBtn.style.display = 'none';
       if (emailEl) emailEl.textContent = _session.user.email;
     } else {
       indicator.style.display = 'none';
+      if (signInBtn) signInBtn.style.display = 'inline-flex';
       if (emailEl) emailEl.textContent = '';
     }
   }
 
   // ─── Bind Modal Events ──────────────────────────────────────────────
 
+  let _eventsBound = false;
   function _bindModalEvents() {
-    // Close button
-    const closeBtn = document.querySelector('.vv-auth-close');
+    if (_eventsBound) return;
+    const modal = document.getElementById('vv-auth-modal');
+    if (!modal) return;
+    _eventsBound = true;
+
+    const closeBtn = modal.querySelector('.vv-auth-close');
     if (closeBtn) closeBtn.addEventListener('click', _hideModal);
 
-    // Backdrop click
-    const backdrop = document.querySelector('.vv-auth-backdrop');
+    const backdrop = modal.querySelector('.vv-auth-backdrop');
     if (backdrop) backdrop.addEventListener('click', _hideModal);
 
-    // Send Code button
     const sendBtn = document.getElementById('vv-auth-send-btn');
     if (sendBtn) {
       sendBtn.addEventListener('click', async () => {
@@ -260,7 +325,6 @@
       });
     }
 
-    // Email input Enter key
     const emailInput = document.getElementById('vv-auth-email');
     if (emailInput) {
       emailInput.addEventListener('keydown', (e) => {
@@ -271,7 +335,6 @@
       });
     }
 
-    // Verify button
     const verifyBtn = document.getElementById('vv-auth-verify-btn');
     if (verifyBtn) {
       verifyBtn.addEventListener('click', async () => {
@@ -289,7 +352,6 @@
       });
     }
 
-    // OTP input Enter key
     const otpInput = document.getElementById('vv-auth-otp');
     if (otpInput) {
       otpInput.addEventListener('keydown', (e) => {
@@ -300,7 +362,6 @@
       });
     }
 
-    // Resend button
     const resendBtn = document.getElementById('vv-auth-resend-btn');
     if (resendBtn) {
       resendBtn.addEventListener('click', async () => {
@@ -309,9 +370,7 @@
         try {
           await resendOtp();
           _setLoading(false);
-          _showError('New code sent! Check your email.');
-          const errEl = document.getElementById('vv-auth-error');
-          if (errEl) errEl.style.color = '#10b981';
+          _showError('New code sent! Check your email.', true);
           setTimeout(() => { _clearError(); }, 4000);
         } catch (err) {
           _setLoading(false);
@@ -320,7 +379,6 @@
       });
     }
 
-    // Back button (use different email)
     const backBtn = document.getElementById('vv-auth-back-btn');
     if (backBtn) {
       backBtn.addEventListener('click', () => {
@@ -332,7 +390,6 @@
       });
     }
 
-    // Logout button
     const logoutBtn = document.getElementById('vv-auth-logout-btn');
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async () => {
@@ -340,11 +397,10 @@
       });
     }
 
-    // Escape key to close
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        const modal = document.getElementById('vv-auth-modal');
-        if (modal && modal.style.display !== 'none') _hideModal();
+        const m = document.getElementById('vv-auth-modal');
+        if (m && m.style.display !== 'none') _hideModal();
       }
     });
   }
@@ -353,7 +409,7 @@
 
   function _onReady() {
     _bindModalEvents();
-    init().catch(() => {}); // silent init — errors logged internally
+    init().catch(() => {});
   }
 
   if (document.readyState === 'loading') {
@@ -361,8 +417,6 @@
   } else {
     _onReady();
   }
-
-  // ─── Public API ─────────────────────────────────────────────────────
 
   window.ValVoiceAuth = {
     init,
