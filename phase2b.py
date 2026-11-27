@@ -94,7 +94,7 @@ download_content = '''<main>
 </div>
 </main>'''
 
-create_or_update_page('download.html', 'Download ValVoice | Valorant Text-to-Voice Game Chat Assistant', 'Download ValVoice, the Windows desktop application that converts Valorant text chat into spoken voice using OCR.', 'https://valvoice.vercel.app/download.html', download_content)
+create_or_update_page('download.html', 'Download ValVoice | Valorant Text-to-Voice Game Chat Assistant', 'Download ValVoice, the Windows desktop application that converts Valorant text chat into spoken voice using OCR.', 'https://valvoice.app/download.html', download_content)
 
 # 2. FAQ PAGE
 faq_content = '''<main>
@@ -129,7 +129,7 @@ faq_content = '''<main>
 </div>
 </main>'''
 
-create_or_update_page('faq.html', 'Frequently Asked Questions | ValVoice', 'Answers to common questions about how ValVoice works, safety, and audio routing for Valorant.', 'https://valvoice.vercel.app/faq.html', faq_content)
+create_or_update_page('faq.html', 'Frequently Asked Questions | ValVoice', 'Answers to common questions about how ValVoice works, safety, and audio routing for Valorant.', 'https://valvoice.app/faq.html', faq_content)
 
 # 3. VB-CABLE SETUP PAGE
 vbcable_content = '''<main>
@@ -170,7 +170,7 @@ vbcable_content = '''<main>
 </div>
 </main>'''
 
-create_or_update_page('docs/vb-cable-setup.html', 'VB-CABLE Setup Guide | ValVoice', 'Learn how to install and configure VB-CABLE to route ValVoice text-to-speech audio directly into Valorant.', 'https://valvoice.vercel.app/docs/vb-cable-setup.html', vbcable_content)
+create_or_update_page('docs/vb-cable-setup.html', 'VB-CABLE Setup Guide | ValVoice', 'Learn how to install and configure VB-CABLE to route ValVoice text-to-speech audio directly into Valorant.', 'https://valvoice.app/docs/vb-cable-setup.html', vbcable_content)
 
 # 4. VALORANT AUDIO SETTINGS PAGE
 audio_settings_content = '''<main>
@@ -206,7 +206,7 @@ audio_settings_content = '''<main>
 </div>
 </main>'''
 
-create_or_update_page('docs/valorant-audio-settings.html', 'Valorant Audio Settings | ValVoice', 'Learn how to configure Valorant in-game audio settings to work seamlessly with ValVoice and VB-CABLE.', 'https://valvoice.vercel.app/docs/valorant-audio-settings.html', audio_settings_content)
+create_or_update_page('docs/valorant-audio-settings.html', 'Valorant Audio Settings | ValVoice', 'Learn how to configure Valorant in-game audio settings to work seamlessly with ValVoice and VB-CABLE.', 'https://valvoice.app/docs/valorant-audio-settings.html', audio_settings_content)
 
 # 5. TROUBLESHOOTING PAGE
 troubleshooting_content = '''<main>
@@ -233,7 +233,7 @@ troubleshooting_content = '''<main>
 </div>
 </main>'''
 
-create_or_update_page('docs/troubleshooting.html', 'Troubleshooting | ValVoice', 'Fix common issues with ValVoice, including OCR detection failures, audio routing issues, and voice engine initialization.', 'https://valvoice.vercel.app/docs/troubleshooting.html', troubleshooting_content)
+create_or_update_page('docs/troubleshooting.html', 'Troubleshooting | ValVoice', 'Fix common issues with ValVoice, including OCR detection failures, audio routing issues, and voice engine initialization.', 'https://valvoice.app/docs/troubleshooting.html', troubleshooting_content)
 
 # Update internal links in ALL files
 htmlFiles = []
@@ -264,19 +264,19 @@ for file in htmlFiles:
 # Update sitemap
 sitemap_content = '''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-   <url><loc>https://valvoice.vercel.app/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
-   <url><loc>https://valvoice.vercel.app/download.html</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
-   <url><loc>https://valvoice.vercel.app/about.html</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
-   <url><loc>https://valvoice.vercel.app/faq.html</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
-   <url><loc>https://valvoice.vercel.app/privacy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
-   <url><loc>https://valvoice.vercel.app/terms.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
-   <url><loc>https://valvoice.vercel.app/refund-policy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
-   <url><loc>https://valvoice.vercel.app/cookie-policy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
-   <url><loc>https://valvoice.vercel.app/docs/index.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
-   <url><loc>https://valvoice.vercel.app/docs/installation.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
-   <url><loc>https://valvoice.vercel.app/docs/vb-cable-setup.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
-   <url><loc>https://valvoice.vercel.app/docs/valorant-audio-settings.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
-   <url><loc>https://valvoice.vercel.app/docs/troubleshooting.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
+   <url><loc>https://valvoice.app/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+   <url><loc>https://valvoice.app/download.html</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+   <url><loc>https://valvoice.app/about.html</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+   <url><loc>https://valvoice.app/faq.html</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+   <url><loc>https://valvoice.app/privacy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+   <url><loc>https://valvoice.app/terms.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+   <url><loc>https://valvoice.app/refund-policy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+   <url><loc>https://valvoice.app/cookie-policy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+   <url><loc>https://valvoice.app/docs/</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
+   <url><loc>https://valvoice.app/docs/installation.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
+   <url><loc>https://valvoice.app/docs/vb-cable-setup.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
+   <url><loc>https://valvoice.app/docs/valorant-audio-settings.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
+   <url><loc>https://valvoice.app/docs/troubleshooting.html</loc><changefreq>monthly</changefreq><priority>0.9</priority></url>
 </urlset>'''
 
 with open('sitemap.xml', 'w', encoding='utf-8') as f:

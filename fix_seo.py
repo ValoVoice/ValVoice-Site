@@ -33,7 +33,7 @@ def fix_metadata(filepath, title, desc, url_path):
     content = re.sub(r'<meta property="twitter:title" content="[^"]*">', f'<meta property="twitter:title" content="{title}">', content)
     
     # Replace URLs
-    full_url = f"https://valvoice.vercel.app/{url_path}"
+    full_url = f"https://valvoice.app/{url_path}"
     content = re.sub(r'<link rel="canonical" href="[^"]*">', f'<link rel="canonical" href="{full_url}">', content)
     content = re.sub(r'<meta property="og:url" content="[^"]*">', f'<meta property="og:url" content="{full_url}">', content)
     content = re.sub(r'<meta property="twitter:url" content="[^"]*">', f'<meta property="twitter:url" content="{full_url}">', content)

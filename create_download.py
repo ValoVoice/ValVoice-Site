@@ -6,8 +6,8 @@ with open('index.html', 'r', encoding='utf-8') as f:
 # Replace Title and Meta
 html = re.sub(r'<title>.*?</title>', '<title>Download ValVoice | Valorant Text-to-Voice Game Chat Assistant</title>', html)
 html = re.sub(r'<meta name="description" content="[^"]*">', '<meta name="description" content="Download ValVoice, the Windows desktop application that converts Valorant text chat into spoken voice using OCR.">', html)
-html = re.sub(r'<link rel="canonical" href="[^"]*">', '<link rel="canonical" href="https://valvoice.vercel.app/download.html">', html)
-html = re.sub(r'<meta property="og:url" content="[^"]*">', '<meta property="og:url" content="https://valvoice.vercel.app/download.html">', html)
+html = re.sub(r'<link rel="canonical" href="[^"]*">', '<link rel="canonical" href="https://valvoice.app/download.html">', html)
+html = re.sub(r'<meta property="og:url" content="[^"]*">', '<meta property="og:url" content="https://valvoice.app/download.html">', html)
 html = re.sub(r'<meta property="og:title" content="[^"]*">', '<meta property="og:title" content="Download ValVoice | Valorant Text-to-Voice Game Chat Assistant">', html)
 
 # The new content for <main>

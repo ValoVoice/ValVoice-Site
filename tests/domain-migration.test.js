@@ -176,10 +176,10 @@ describe('3. Sitemap Migration', () => {
 
   test('sitemap contains all indexed pages', () => {
     const expectedPages = [
-      '/', '/pricing', '/download.html', '/about', '/faq',
-      '/privacy', '/terms', '/refund-policy', '/cookie-policy',
-      '/docs/', '/docs/installation', '/docs/vb-cable-setup',
-      '/docs/valorant-audio-settings', '/docs/troubleshooting',
+      '/', '/pricing.html', '/download.html', '/about.html', '/faq.html',
+      '/privacy.html', '/terms.html', '/refund-policy.html', '/cookie-policy.html',
+      '/docs/', '/docs/installation.html', '/docs/vb-cable-setup.html',
+      '/docs/valorant-audio-settings.html', '/docs/troubleshooting.html',
     ];
     for (const page of expectedPages) {
       assert.ok(sitemap.includes(`${CANONICAL_DOMAIN}${page}`),
@@ -460,5 +460,108 @@ describe('13. Checkout Module Domain Independence', () => {
   test('checkout module does not hardcode any domain', () => {
     assert.ok(!checkoutSrc.includes('valvoice.vercel.app'));
     assert.ok(!checkoutSrc.includes('valvoice.app'));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 14. Public URL & Metadata Consistency Regressions
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('14. Public URL & Metadata Consistency Regressions', () => {
+  const indexedHtmlPages = [
+    'index.html',
+    'pricing.html',
+    'download.html',
+    'about.html',
+    'faq.html',
+    'privacy.html',
+    'terms.html',
+    'refund-policy.html',
+    'cookie-policy.html',
+    'docs/index.html',
+    'docs/installation.html',
+    'docs/vb-cable-setup.html',
+    'docs/valorant-audio-settings.html',
+    'docs/troubleshooting.html',
+  ];
+
+  const htmlWithFooterAndDiscord = [...indexedHtmlPages, 'account.html'];
+  const allHtmlFiles = [...htmlWithFooterAndDiscord, 'checkout/success.html'];
+
+  test('every sitemap <loc> matches its page HTML canonical URL 1:1', () => {
+    const sitemap = readFile('sitemap.xml');
+    const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    const canonicals = indexedHtmlPages.map((file) => {
+      const match = readFile(file).match(/<link\s+rel="canonical"\s+href="([^"]+)"/);
+      assert.ok(match, `${file} must have a canonical tag`);
+      return match[1];
+    });
+    assert.deepEqual(new Set(locs), new Set(canonicals));
+    assert.equal(locs.length, canonicals.length);
+  });
+
+  test('README badges use valvoice.app and never valvoice.vercel.app', () => {
+    const readme = readFile('README.md');
+    assert.ok(!readme.includes('valvoice.vercel.app'), 'README must not reference valvoice.vercel.app');
+    assert.ok(readme.includes(`](${CANONICAL_DOMAIN}/)`), 'Official Website badge must link to https://valvoice.app/');
+    assert.ok(readme.includes(`](${CANONICAL_DOMAIN}/download.html)`), 'Download badge must link to https://valvoice.app/download.html');
+    assert.ok(readme.includes('https://discord.gg/nzHKWXU9TD'), 'README Discord badge must use current invite');
+  });
+
+  test('no HTML file contains the broken Discord invite and 15 HTML files use the verified invite', () => {
+    for (const file of allHtmlFiles) {
+      const html = readFile(file);
+      assert.ok(!html.includes('discord.gg/HdSnWzYkP'), `${file} must not contain broken invite HdSnWzYkP`);
+    }
+    for (const file of htmlWithFooterAndDiscord) {
+      const html = readFile(file);
+      assert.ok(html.includes('https://discord.gg/nzHKWXU9TD'), `${file} must use verified invite nzHKWXU9TD`);
+    }
+  });
+
+  test('all 15 HTML footer Documentation links standardize to /docs/', () => {
+    for (const file of htmlWithFooterAndDiscord) {
+      const html = readFile(file);
+      assert.ok(!html.includes('href="/docs/index.html"'), `${file} must not use /docs/index.html`);
+      assert.ok(html.includes('href="/docs/"'), `${file} footer must link to /docs/`);
+    }
+  });
+
+  test('PeerPush links on pricing.html and index.html use peerpush.com', () => {
+    for (const file of ['pricing.html', 'index.html']) {
+      const html = readFile(file);
+      assert.ok(!html.includes('peerpush.net'), `${file} must not reference peerpush.net`);
+      assert.ok(html.includes('https://peerpush.com/p/valvoice'), `${file} must use peerpush.com/p/valvoice`);
+    }
+  });
+
+  test('index.html uses root-relative /style.css and /script.js', () => {
+    const indexHtml = readFile('index.html');
+    assert.ok(indexHtml.includes('href="/style.css"'), 'index.html must reference /style.css');
+    assert.ok(indexHtml.includes('src="/script.js"'), 'index.html must reference /script.js');
+    assert.ok(!indexHtml.includes('href="style.css"'), 'index.html must not use bare style.css');
+    assert.ok(!indexHtml.includes('src="script.js"'), 'index.html must not use bare script.js');
+    assert.ok(indexHtml.includes('src="/_vercel/insights/script.js"'));
+    assert.ok(indexHtml.includes('src="/_vercel/speed-insights/script.js"'));
+  });
+
+  test('noindex pages retain noindex, nofollow robots meta tag and analytics', () => {
+    for (const file of ['checkout/success.html', 'account.html']) {
+      const html = readFile(file);
+      assert.match(html, /<meta\s+name="robots"\s+content="noindex,\s*nofollow"/,
+        `${file} must remain non-indexable`);
+      assert.ok(html.includes('src="/_vercel/insights/script.js"'), `${file} must preserve Vercel insights`);
+      assert.ok(html.includes('src="/_vercel/speed-insights/script.js"'), `${file} must preserve Speed Insights`);
+    }
+  });
+
+  test('retained Python scripts contain no valvoice.vercel.app references', () => {
+    for (const file of ['create_download.py', 'fix_seo.py', 'phase2b.py']) {
+      const py = readFile(file);
+      assert.ok(!py.includes('valvoice.vercel.app'), `${file} must not reference valvoice.vercel.app`);
+    }
+    const phase2b = readFile('phase2b.py');
+    assert.ok(!phase2b.includes('https://valvoice.app/docs/index.html'), 'phase2b.py sitemap must use /docs/');
+    assert.ok(phase2b.includes('https://valvoice.app/docs/'), 'phase2b.py sitemap must include /docs/');
   });
 });
