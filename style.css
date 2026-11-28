@@ -225,6 +225,7 @@ nav a:hover::after, nav a.active::after {
   justify-content: center;
   text-align: center;
   color: white;
+  background-color: #000000;
 }
 
 .video-section video {
@@ -238,6 +239,9 @@ nav a:hover::after, nav a.active::after {
   transform: translate(-50%, -50%);
   z-index: 0;
   object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.65s ease-out;
 }
 
 .video-section::after {
@@ -249,6 +253,14 @@ nav a:hover::after, nav a.active::after {
   height: 100%;
   background: linear-gradient(to bottom, rgba(6, 9, 15, 0.3) 0%, rgba(6, 9, 15, 0.8) 100%);
   z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.65s ease-out;
+}
+
+.video-section.is-video-ready video,
+.video-section.is-video-ready::after {
+  opacity: 1;
 }
 
 .video-overlay {
@@ -262,6 +274,18 @@ nav a:hover::after, nav a.active::after {
 @keyframes fadeUpIn {
     0% { opacity: 0; transform: translateY(40px); }
     100% { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-section video,
+  .video-section::after {
+    transition: none;
+  }
+  .video-overlay {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .video-overlay h1 {

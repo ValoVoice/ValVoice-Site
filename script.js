@@ -262,3 +262,132 @@ if (document.readyState === 'loading') {
 } else {
     initSupportEmailHandlers();
 }
+
+// ==========================================================================
+// Hero Decorative Background Video: Black-to-Video Smooth Reveal
+// ==========================================================================
+
+function initHeroVideo() {
+    const section = document.querySelector('.video-section');
+    const video = section ? section.querySelector('video') : null;
+    if (!section || !video) return;
+
+    const reducedMotionQuery = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+
+    let hasFailed = false;
+    let pendingRvfcId = null;
+
+    function isReducedMotion() {
+        return Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+    }
+
+    function cancelPendingFrame() {
+        if (pendingRvfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+            video.cancelVideoFrameCallback(pendingRvfcId);
+        }
+        pendingRvfcId = null;
+    }
+
+    function hideVideo() {
+        cancelPendingFrame();
+        section.classList.remove('is-video-ready');
+    }
+
+    function revealWhenFrameReady() {
+        if (hasFailed || isReducedMotion()) return;
+        if (video.paused || video.ended || video.readyState < 2) return;
+        if (section.classList.contains('is-video-ready')) return;
+
+        if (typeof video.requestVideoFrameCallback === 'function') {
+            cancelPendingFrame();
+            pendingRvfcId = video.requestVideoFrameCallback(function () {
+                pendingRvfcId = null;
+                if (hasFailed || isReducedMotion()) return;
+                if (video.paused || video.ended || video.readyState < 2) return;
+                section.classList.add('is-video-ready');
+            });
+        } else if (typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(function () {
+                if (hasFailed || isReducedMotion()) return;
+                if (video.paused || video.ended || video.readyState < 2) return;
+                section.classList.add('is-video-ready');
+            });
+        } else {
+            section.classList.add('is-video-ready');
+        }
+    }
+
+    function handleFailure() {
+        hasFailed = true;
+        hideVideo();
+    }
+
+    function attemptPlayback() {
+        if (hasFailed || isReducedMotion()) {
+            if (isReducedMotion()) {
+                video.pause();
+                hideVideo();
+            }
+            return;
+        }
+
+        if (!video.paused && !video.ended && video.readyState >= 2) {
+            revealWhenFrameReady();
+            return;
+        }
+
+        video.muted = true;
+        if (typeof video.play === 'function') {
+            try {
+                const playResult = video.play();
+                if (playResult && typeof playResult.catch === 'function') {
+                    playResult.catch(function () {
+                        // Autoplay blocked or aborted; keep solid black hero background cleanly
+                        hideVideo();
+                    });
+                }
+            } catch (err) {
+                hideVideo();
+            }
+        }
+    }
+
+    video.addEventListener('playing', revealWhenFrameReady);
+    video.addEventListener('error', handleFailure);
+    video.addEventListener('play', function () {
+        if (isReducedMotion()) {
+            video.pause();
+            hideVideo();
+        }
+    });
+
+    video.querySelectorAll('source').forEach(function (sourceEl) {
+        sourceEl.addEventListener('error', handleFailure);
+    });
+
+    if (reducedMotionQuery) {
+        const onMotionPreferenceChange = function (e) {
+            if (e.matches) {
+                video.pause();
+                hideVideo();
+            } else {
+                attemptPlayback();
+            }
+        };
+        if (typeof reducedMotionQuery.addEventListener === 'function') {
+            reducedMotionQuery.addEventListener('change', onMotionPreferenceChange);
+        } else if (typeof reducedMotionQuery.addListener === 'function') {
+            reducedMotionQuery.addListener(onMotionPreferenceChange);
+        }
+    }
+
+    attemptPlayback();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initHeroVideo);
+} else {
+    initHeroVideo();
+}
