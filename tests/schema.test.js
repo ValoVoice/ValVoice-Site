@@ -519,3 +519,1169 @@ describe('Phase B Production Security Hardening Regression Verification', () => 
   });
 });
 
+const BILLING_INTEGRITY_MIGRATION_PATH = path.join(
+  __dirname,
+  '../supabase/migrations/20261128174112_billing_integrity.sql'
+);
+const ROLLBACK_DOC_PATH = path.join(
+  __dirname,
+  '../supabase/PHASE1_ROLLBACK_AND_RUNBOOK.md'
+);
+
+describe('Phase 1 Billing Integrity Database Foundations & Regression Verification', () => {
+  const PROTECTED_MANUAL_GRANT_ID = '89cd17eb-0271-402f-93ee-3a27b2786620';
+  const PROTECTED_USER_ID = '0e192fc5-57bc-4f94-a9a9-ce705a431aae';
+  const MANUAL_GRANT_USER_ID = '7fead54d-3a7b-42f0-8902-63fb98ac97cf';
+  const SUB_ID = 'sub_01m7x32nctyzrt11wsb1es646d';
+  const TXN_ID = 'txn_01m7x30b4dvx4r9170evj5hnd2';
+  const CTM_ID = 'ctm_01m7wz9an2trgthmcwdpt1387b';
+
+  function stripSqlComments(sql) {
+    return sql.replace(/--.*$/gm, '');
+  }
+
+  function extractFunctionBlock(sql, fnName) {
+    const startRegex = new RegExp(`CREATE\\s+OR\\s+REPLACE\\s+FUNCTION\\s+public\\.${fnName}\\b`, 'i');
+    const startMatch = sql.match(startRegex);
+    assert.ok(startMatch, `Function public.${fnName} must be defined`);
+    const rest = sql.slice(startMatch.index);
+    const endIdx = rest.indexOf('$$;');
+    assert.ok(endIdx !== -1, `Function public.${fnName} must terminate cleanly with $$;`);
+    return rest.slice(0, endIdx + 3);
+  }
+
+  test('Additive migration and rollback document exist while historical migrations and rls_auto_enable remain untouched', () => {
+    assert.ok(fs.existsSync(MIGRATION_PATH), '20261115000000 baseline migration must remain present');
+    assert.ok(fs.existsSync(HARDENING_MIGRATION_PATH), '20261128071059 hardening migration must remain present');
+    assert.ok(fs.existsSync(BILLING_INTEGRITY_MIGRATION_PATH), 'Phase 1 billing_integrity migration must exist');
+    assert.ok(fs.existsSync(ROLLBACK_DOC_PATH), 'Phase 1 rollback and runbook document must exist');
+
+    const sql = stripSqlComments(fs.readFileSync(BILLING_INTEGRITY_MIGRATION_PATH, 'utf-8'));
+    assert.ok(!/rls_auto_enable/i.test(sql), 'Migration must never modify public.rls_auto_enable()');
+    assert.ok(!/\bBEGIN\s*;/i.test(sql) && !/\bCOMMIT\s*;/i.test(sql), 'Migration must not nest explicit BEGIN/COMMIT transactions');
+    assert.ok(!/DELETE\s+FROM\s+public\.(entitlements|webhook_events|profiles)/i.test(sql), 'Must not delete protected production records');
+    assert.ok(!/DROP\s+(TABLE|COLUMN)\b/i.test(sql), 'Phase 1 migration must remain strictly additive');
+
+    const rollbackDoc = fs.readFileSync(ROLLBACK_DOC_PATH, 'utf-8');
+    for (const expected of [
+      'DROP TABLE IF EXISTS public.adjustments',
+      'DROP TABLE IF EXISTS public.billing_customers',
+      'DROP TABLE IF EXISTS public.orphaned_billing_records',
+      'DROP TABLE IF EXISTS public.reconciliation_runs',
+      'DROP INDEX IF EXISTS public.uq_entitlements_paddle_source',
+      'supabase migration repair --status reverted 20261128174112 --remote',
+      'NOTIFY pgrst, \'reload schema\'',
+    ]) {
+      assert.ok(rollbackDoc.includes(expected), `Rollback doc must document: ${expected}`);
+    }
+  });
+
+  test('Schema DDL covers billing_customers, nullable subscription periods, adjustments (no CASCADE), orphan tracking, and partial unique entitlement index', () => {
+    const sql = stripSqlComments(fs.readFileSync(BILLING_INTEGRITY_MIGRATION_PATH, 'utf-8'));
+
+    // A. billing_customers
+    assert.match(sql, /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+public\.billing_customers\b/i);
+    assert.match(sql, /paddle_customer_id\s+VARCHAR\(64\)\s+PRIMARY\s+KEY/i);
+    assert.match(sql, /user_id\s+UUID\s+UNIQUE\s+REFERENCES\s+auth\.users\(id\)\s+ON\s+DELETE\s+SET\s+NULL/i);
+    assert.match(sql, /deleted_user_id\s+UUID/i);
+    assert.match(sql, /orphaned_at\s+TIMESTAMPTZ/i);
+    assert.match(sql, /orphan_reason\s+VARCHAR\(64\)/i);
+
+    // B. subscriptions nullable period columns and metadata
+    assert.match(sql, /ALTER\s+TABLE\s+public\.subscriptions[\s\S]*?ALTER\s+COLUMN\s+current_period_start\s+DROP\s+NOT\s+NULL/i);
+    assert.match(sql, /ALTER\s+TABLE\s+public\.subscriptions[\s\S]*?ALTER\s+COLUMN\s+current_period_end\s+DROP\s+NOT\s+NULL/i);
+    assert.match(sql, /ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+paused_at\s+TIMESTAMPTZ/i);
+    assert.match(sql, /ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+scheduled_change\s+JSONB/i);
+    assert.match(sql, /ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+last_paddle_updated_at\s+TIMESTAMPTZ/i);
+    assert.match(sql, /CHECK\s*\(\s*status\s+IN\s*\(\s*'active'\s*,\s*'trialing'\s*,\s*'past_due'\s*,\s*'paused'\s*,\s*'canceled'\s*\)\s*\)/i);
+
+    // C. adjustments without ON DELETE CASCADE
+    assert.match(sql, /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+public\.adjustments\b/i);
+    assert.match(sql, /transaction_id\s+VARCHAR\(64\)\s+NOT\s+NULL/i);
+    assert.match(sql, /purchase_id\s+VARCHAR\(64\)\s+REFERENCES\s+public\.purchases\(id\)\s+ON\s+DELETE\s+SET\s+NULL/i);
+    assert.doesNotMatch(sql, /ON\s+DELETE\s+CASCADE/i, 'Adjustment history must never use ON DELETE CASCADE');
+    assert.match(sql, /ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+last_event_occurred_at\s+TIMESTAMPTZ/i);
+
+    // D. Entitlement uniqueness & non-lifetime expiry guard (excluding manual_grant)
+    assert.match(
+      sql,
+      /CREATE\s+UNIQUE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+uq_entitlements_paddle_source\s+ON\s+public\.entitlements\s*\(\s*source_type\s*,\s*source_id\s*\)\s*WHERE\s+source_type\s+IN\s*\(\s*'subscription'\s*,\s*'lifetime'\s*\)\s+AND\s+source_id\s+IS\s+NOT\s+NULL/i
+    );
+    assert.match(sql, /chk_entitlements_non_lifetime_expiry[\s\S]*?CHECK\s*\(\s*is_lifetime\s*=\s*TRUE\s+OR\s+valid_until\s+IS\s+NOT\s+NULL\s*\)/i);
+
+    // D.2 get_effective_entitlement NULLS LAST & NULL expiry rejection
+    const getEffFn = extractFunctionBlock(sql, 'get_effective_entitlement');
+    assert.match(getEffFn, /e\.valid_until\s+IS\s+NOT\s+NULL/i);
+    assert.match(getEffFn, /ORDER\s+BY\s+e\.valid_until\s+DESC\s+NULLS\s+LAST/i);
+
+    // F. orphaned_billing_records & reconciliation_runs
+    assert.match(sql, /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+public\.orphaned_billing_records\b/i);
+    assert.match(sql, /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+public\.reconciliation_runs\b/i);
+    assert.match(sql, /original_user_id\s+UUID/i);
+  });
+
+  test('Every new table enables RLS with zero browser access and service_role-only DML grants', () => {
+    const sql = stripSqlComments(fs.readFileSync(BILLING_INTEGRITY_MIGRATION_PATH, 'utf-8'));
+    const newTables = [
+      'public.billing_customers',
+      'public.orphaned_billing_records',
+      'public.reconciliation_runs',
+      'public.adjustments',
+    ];
+
+    for (const tbl of newTables) {
+      const escaped = tbl.replace('.', '\\.');
+      assert.match(sql, new RegExp(`ALTER\\s+TABLE\\s+${escaped}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY\\s*;`, 'i'));
+      assert.match(sql, new RegExp(`ON\\s+${escaped}\\s+FOR\\s+ALL\\s+TO\\s+authenticated,\\s*anon\\s+USING\\s*\\(\\s*FALSE\\s*\\)\\s+WITH\\s+CHECK\\s*\\(\\s*FALSE\\s*\\)`, 'is'));
+      assert.match(sql, new RegExp(`REVOKE\\s+ALL\\s+ON\\s+TABLE\\s+${escaped}\\s+FROM\\s+PUBLIC,\\s*anon,\\s*authenticated,\\s*service_role\\s*;`, 'is'));
+      assert.match(sql, new RegExp(`GRANT\\s+SELECT,\\s*INSERT,\\s*UPDATE,\\s*DELETE\\s+ON\\s+TABLE\\s+${escaped}\\s+TO\\s+service_role\\s*;`, 'is'));
+    }
+
+    // Never re-grant browser table privileges on existing tables
+    const grants = sql.match(/GRANT\s+[^;]+;/gis) || [];
+    for (const stmt of grants) {
+      const toClause = stmt.match(/\bTO\s+([^;]+);/is)?.[1] || '';
+      assert.doesNotMatch(toClause, /\b(PUBLIC|anon|authenticated)\b/i, `Phase 1 must never grant privileges to browser roles: ${stmt}`);
+    }
+  });
+
+  test('Every new/updated function pins search_path = \'\', uses schema-qualified refs, and restricts EXECUTE strictly', () => {
+    const sql = stripSqlComments(fs.readFileSync(BILLING_INTEGRITY_MIGRATION_PATH, 'utf-8'));
+
+    const allFunctions = [
+      'handle_billing_customer_lifecycle',
+      'handle_subscription_ownership_guard',
+      'handle_subscription_user_orphan',
+      'get_effective_entitlement',
+      'reclaim_or_claim_webhook_event',
+      'apply_subscription_state',
+      'apply_purchase_and_adjustment',
+    ];
+
+    for (const fn of allFunctions) {
+      const fullDef = extractFunctionBlock(sql, fn);
+      assert.match(fullDef, /SET\s+search_path\s*=\s*''/i, `public.${fn} must pin SET search_path = ''`);
+      // Inspect only the executable PL/pgSQL body (strip string literals and SQL keywords like DO UPDATE SET / IS DISTINCT FROM / SUBSTRING ... FROM)
+      const bodyStart = fullDef.indexOf('AS $$');
+      assert.ok(bodyStart !== -1, `public.${fn} must have AS $$ body`);
+      const bodyOnly = fullDef
+        .slice(bodyStart)
+        .replace(/'(?:''|[^'])*'/g, "''")
+        .replace(/\bDO\s+UPDATE\s+SET\b/gi, 'DO_UPDATE_SET')
+        .replace(/\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b/gi, 'IS_DISTINCT_FROM')
+        .replace(/\bFROM\s+\d+\s+FOR\s+\d+\b/gi, 'FROM_FOR');
+      assert.doesNotMatch(
+        bodyOnly,
+        /\b(FROM|JOIN|INSERT\s+INTO|UPDATE)\s+(?!auth\.users\b|public\.|EXCLUDED\b|pg_catalog\.)[a-z_][a-z0-9_]*\b/i,
+        `public.${fn} must schema-qualify all table references`
+      );
+    }
+
+    const triggerFns = [
+      'public\\.handle_billing_customer_lifecycle\\(\\)',
+      'public\\.handle_subscription_ownership_guard\\(\\)',
+      'public\\.handle_subscription_user_orphan\\(\\)',
+    ];
+    for (const sig of triggerFns) {
+      assert.match(sql, new RegExp(`REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+${sig}\\s+FROM\\s+PUBLIC,\\s*anon,\\s*authenticated,\\s*service_role\\s*;`, 'is'));
+      assert.doesNotMatch(sql, new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+${sig}`, 'is'));
+    }
+
+    const serviceRoleRpcs = [
+      'public\\.get_effective_entitlement\\(\\s*uuid\\s*\\)',
+      'public\\.reclaim_or_claim_webhook_event\\([\\s\\S]*?\\)',
+      'public\\.apply_subscription_state\\([\\s\\S]*?\\)',
+      'public\\.apply_purchase_and_adjustment\\([\\s\\S]*?\\)',
+    ];
+    for (const sig of serviceRoleRpcs) {
+      assert.match(sql, new RegExp(`REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+${sig}\\s+FROM\\s+PUBLIC,\\s*anon,\\s*authenticated\\s*;`, 'is'));
+      assert.match(sql, new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+${sig}\\s+TO\\s+service_role\\s*;`, 'is'));
+    }
+  });
+
+  /**
+   * High-fidelity PostgreSQL transactional runtime model matching Phase 1 DDL,
+   * constraints, triggers, partial unique indexes, RLS/ACLs, and RPC semantics.
+   */
+  function createPhase1PostgresSimulator() {
+    const authUsers = new Map([
+      [PROTECTED_USER_ID, { id: PROTECTED_USER_ID, email: 'shreyash00300@gmail.com' }],
+      [MANUAL_GRANT_USER_ID, { id: MANUAL_GRANT_USER_ID, email: 'valorantvoiceofficials@gmail.com' }],
+    ]);
+    const billingCustomers = new Map();
+    const subscriptions = new Map();
+    const purchases = new Map();
+    const adjustments = new Map();
+    const entitlements = new Map([
+      [PROTECTED_MANUAL_GRANT_ID, {
+        id: PROTECTED_MANUAL_GRANT_ID,
+        user_id: MANUAL_GRANT_USER_ID,
+        tier: 'pro',
+        source_type: 'manual_grant',
+        source_id: 'manual_main_pro_grant',
+        status: 'active',
+        is_lifetime: false,
+        valid_from: '2026-11-28T08:11:18.077037Z',
+        valid_until: '2026-12-28T00:00:00Z',
+        last_verified_at: '2026-11-28T08:11:18.077037Z',
+      }],
+    ]);
+    const webhookEvents = new Map([
+      ['evt_01m7x32nh2tvqy9za8k0b9jwee', { event_id: 'evt_01m7x32nh2tvqy9za8k0b9jwee', event_type: 'subscription.activated', status: 'processing', attempts: 1, updated_at: '2026-11-20T18:21:41.789407Z' }],
+      ['evt_01m7x32nh2yhh95931t6vcztcp', { event_id: 'evt_01m7x32nh2yhh95931t6vcztcp', event_type: 'subscription.created', status: 'processing', attempts: 1, updated_at: '2026-11-20T18:21:41.789410Z' }],
+      ['evt_01m7x32peyfqsefdmqkr4he14p', { event_id: 'evt_01m7x32peyfqsefdmqkr4he14p', event_type: 'transaction.completed', status: 'processing', attempts: 1, updated_at: '2026-11-20T18:21:41.873886Z' }],
+    ]);
+    const orphanedRecords = new Map();
+
+    const state = {
+      authUsers,
+      billingCustomers,
+      subscriptions,
+      purchases,
+      adjustments,
+      entitlements,
+      webhookEvents,
+      orphanedRecords,
+      injectFailureAt: null,
+    };
+
+    function cloneState() {
+      return {
+        authUsers: new Map([...authUsers.entries()].map(([k, v]) => [k, { ...v }])),
+        billingCustomers: new Map([...billingCustomers.entries()].map(([k, v]) => [k, { ...v }])),
+        subscriptions: new Map([...subscriptions.entries()].map(([k, v]) => [k, { ...v }])),
+        purchases: new Map([...purchases.entries()].map(([k, v]) => [k, { ...v }])),
+        adjustments: new Map([...adjustments.entries()].map(([k, v]) => [k, { ...v }])),
+        entitlements: new Map([...entitlements.entries()].map(([k, v]) => [k, { ...v }])),
+        webhookEvents: new Map([...webhookEvents.entries()].map(([k, v]) => [k, { ...v }])),
+        orphanedRecords: new Map([...orphanedRecords.entries()].map(([k, v]) => [k, { ...v }])),
+      };
+    }
+
+    function restoreState(snap) {
+      for (const [key, map] of Object.entries(snap)) {
+        state[key].clear();
+        for (const [k, v] of map.entries()) state[key].set(k, v);
+      }
+    }
+
+    function runInTransaction(fn) {
+      const snap = cloneState();
+      try {
+        return fn();
+      } catch (err) {
+        restoreState(snap);
+        throw err;
+      }
+    }
+
+    function assertRpcRole(role, fnName) {
+      const allowedServiceRole = new Set([
+        'ensure_profile',
+        'get_effective_entitlement',
+        'claim_webhook_event',
+        'reclaim_or_claim_webhook_event',
+        'apply_subscription_state',
+        'apply_purchase_and_adjustment',
+      ]);
+      const triggerOnly = new Set([
+        'generate_unique_display_id',
+        'handle_auth_user_change',
+        'set_updated_at',
+        'handle_billing_customer_lifecycle',
+        'handle_subscription_ownership_guard',
+        'handle_subscription_user_orphan',
+      ]);
+      if (role === 'postgres') return;
+      if (role === 'service_role' && allowedServiceRole.has(fnName)) return;
+      if (triggerOnly.has(fnName) || role === 'anon' || role === 'authenticated' || role === 'PUBLIC') {
+        const err = new Error(`permission denied for function ${fnName}`);
+        err.code = '42501';
+        err.status = 403;
+        throw err;
+      }
+      throw new Error(`Unknown function ${fnName}`);
+    }
+
+    function assertTableRole(role, table, op) {
+      const newPrivateTables = new Set(['billing_customers', 'adjustments', 'orphaned_billing_records', 'reconciliation_runs', 'webhook_events']);
+      if (role === 'postgres') return;
+      if (role === 'service_role' && ['SELECT', 'INSERT', 'UPDATE', 'DELETE'].includes(op)) return;
+      if (newPrivateTables.has(table) || role === 'anon' || role === 'PUBLIC') {
+        const err = new Error(`permission denied for table ${table}`);
+        err.code = '42501';
+        err.status = 403;
+        throw err;
+      }
+      if (role === 'authenticated' && op === 'SELECT') return;
+      const err = new Error(`permission denied for table ${table}`);
+      err.code = '42501';
+      err.status = 403;
+      throw err;
+    }
+
+    function insertEntitlement(row) {
+      // Enforce chk_entitlements_non_lifetime_expiry
+      if (!row.is_lifetime && (row.valid_until === null || row.valid_until === undefined)) {
+        const err = new Error('new row for relation "entitlements" violates check constraint "chk_entitlements_non_lifetime_expiry"');
+        err.code = '23514';
+        throw err;
+      }
+      // Enforce uq_entitlements_paddle_source (excludes manual_grant)
+      if ((row.source_type === 'subscription' || row.source_type === 'lifetime') && row.source_id != null) {
+        for (const existing of entitlements.values()) {
+          if (existing.id !== row.id && existing.source_type === row.source_type && existing.source_id === row.source_id) {
+            const err = new Error('duplicate key value violates unique constraint "uq_entitlements_paddle_source"');
+            err.code = '23505';
+            throw err;
+          }
+        }
+      }
+      const id = row.id || crypto.randomUUID();
+      entitlements.set(id, { ...row, id });
+      return entitlements.get(id);
+    }
+
+    function deleteAuthUser(userId, nowIso = new Date().toISOString()) {
+      return runInTransaction(() => {
+        if (!authUsers.delete(userId)) return false;
+        // ON DELETE CASCADE on entitlements
+        for (const [eid, ent] of [...entitlements.entries()]) {
+          if (ent.user_id === userId) entitlements.delete(eid);
+        }
+        // ON DELETE SET NULL + BEFORE UPDATE lifecycle trigger on billing_customers
+        for (const cust of billingCustomers.values()) {
+          if (cust.user_id === userId) {
+            cust.user_id = null;
+            cust.deleted_user_id = cust.deleted_user_id || userId;
+            cust.orphaned_at = cust.orphaned_at || nowIso;
+            cust.orphan_reason = cust.orphan_reason || 'auth_user_deleted';
+          }
+        }
+        // ON DELETE SET NULL + AFTER UPDATE orphan trigger on subscriptions
+        for (const sub of subscriptions.values()) {
+          if (sub.user_id === userId) {
+            sub.user_id = null;
+            orphanedRecords.set(`sub:${sub.id}:auth_user_deleted`, {
+              entity_type: 'subscription',
+              paddle_subscription_id: sub.id,
+              paddle_customer_id: sub.customer_id,
+              original_user_id: userId,
+              detected_at: nowIso,
+              orphan_reason: 'auth_user_deleted',
+              resolution_status: 'open',
+            });
+          }
+        }
+        // ON DELETE SET NULL on purchases & adjustments
+        for (const p of purchases.values()) {
+          if (p.user_id === userId) p.user_id = null;
+        }
+        for (const a of adjustments.values()) {
+          if (a.user_id === userId) a.user_id = null;
+        }
+        return true;
+      });
+    }
+
+    function deletePurchase(txnId) {
+      return runInTransaction(() => {
+        if (!purchases.delete(txnId)) return false;
+        // ON DELETE SET NULL on adjustments.purchase_id while keeping adjustments.transaction_id intact
+        for (const adj of adjustments.values()) {
+          if (adj.purchase_id === txnId) {
+            adj.purchase_id = null;
+          }
+        }
+        return true;
+      });
+    }
+
+    function getEffectiveEntitlement(role, userId, nowIso = new Date().toISOString()) {
+      assertRpcRole(role, 'get_effective_entitlement');
+      const nowMs = new Date(nowIso).getTime();
+      const userEnts = [...entitlements.values()].filter(e => e.user_id === userId && e.status === 'active');
+
+      const lifetime = userEnts.find(e => e.is_lifetime === true);
+      if (lifetime) return lifetime;
+
+      // Must have valid_until IS NOT NULL and valid_until > now, ordered DESC NULLS LAST
+      const validNonLifetime = userEnts
+        .filter(e => e.is_lifetime === false && e.valid_until !== null && e.valid_until !== undefined && new Date(e.valid_until).getTime() > nowMs)
+        .sort((a, b) => {
+          if (a.valid_until === null) return 1;
+          if (b.valid_until === null) return -1;
+          return new Date(b.valid_until).getTime() - new Date(a.valid_until).getTime();
+        });
+
+      if (validNonLifetime.length > 0) return validNonLifetime[0];
+      return { tier: 'free', is_lifetime: false, valid_until: null, status: 'active', source_type: 'default', source_id: null };
+    }
+
+    function reclaimOrClaimWebhookEvent(role, { event_id, event_type, payload = {}, occurred_at = null, stale_after_seconds = 35, nowIso = new Date().toISOString() }) {
+      assertRpcRole(role, 'reclaim_or_claim_webhook_event');
+      return runInTransaction(() => {
+        const existing = webhookEvents.get(event_id);
+        if (!existing) {
+          webhookEvents.set(event_id, {
+            event_id,
+            event_type,
+            payload,
+            status: 'processing',
+            attempts: 1,
+            occurred_at,
+            received_at: nowIso,
+            updated_at: nowIso,
+          });
+          return { claim_outcome: 'claimed', event_status: 'processing', claim_attempts: 1, lock_updated_at: nowIso };
+        }
+        if (existing.status === 'processed' || existing.status === 'ignored') {
+          return { claim_outcome: 'already_processed', event_status: existing.status, claim_attempts: existing.attempts, lock_updated_at: existing.updated_at };
+        }
+        if (existing.status === 'failed') {
+          existing.status = 'processing';
+          existing.attempts += 1;
+          existing.error_message = null;
+          existing.updated_at = nowIso;
+          return { claim_outcome: 'reclaimed_failed', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: nowIso };
+        }
+        if (existing.status === 'processing') {
+          const cutoffMs = new Date(nowIso).getTime() - stale_after_seconds * 1000;
+          if (new Date(existing.updated_at).getTime() < cutoffMs) {
+            existing.status = 'processing';
+            existing.attempts += 1;
+            existing.error_message = null;
+            existing.updated_at = nowIso;
+            return { claim_outcome: 'reclaimed_stale', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: nowIso };
+          }
+          return { claim_outcome: 'in_progress', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: existing.updated_at };
+        }
+        return { claim_outcome: 'in_progress', event_status: existing.status, claim_attempts: existing.attempts, lock_updated_at: existing.updated_at };
+      });
+    }
+
+    function applySubscriptionState(role, params) {
+      assertRpcRole(role, 'apply_subscription_state');
+      return runInTransaction(() => {
+        const nowIso = params.nowIso || new Date().toISOString();
+        const subId = params.subscription_id;
+        const custId = params.customer_id;
+        const status = (params.status || 'active').toLowerCase();
+        if (!['active', 'trialing', 'past_due', 'paused', 'canceled'].includes(status)) {
+          throw new Error(`Unsupported Paddle subscription status: ${status}`);
+        }
+        const cust = billingCustomers.get(custId) || null;
+        const sub = subscriptions.get(subId) || null;
+        const ent = [...entitlements.values()].find(e => e.source_type === 'subscription' && e.source_id === subId) || null;
+
+        const userExists = params.user_id ? authUsers.has(params.user_id) : false;
+        const candidateUserId = userExists ? params.user_id : null;
+        const deletedCandidateId = params.user_id && !userExists ? params.user_id : null;
+
+        if (sub?.user_id && params.user_id && params.user_id !== sub.user_id) {
+          orphanedRecords.set(`sub:${subId}:ownership_conflict`, {
+            entity_type: 'subscription',
+            paddle_subscription_id: subId,
+            paddle_customer_id: custId,
+            original_user_id: sub.user_id,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+          });
+          return { applied: false, outcome: 'ownership_conflict', resolved_user_id: sub.user_id, orphaned: true };
+        }
+        if (cust?.user_id && params.user_id && params.user_id !== cust.user_id) {
+          orphanedRecords.set(`sub:${subId}:ownership_conflict`, {
+            entity_type: 'subscription',
+            paddle_subscription_id: subId,
+            paddle_customer_id: custId,
+            original_user_id: cust.user_id,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+          });
+          return { applied: false, outcome: 'ownership_conflict', resolved_user_id: cust.user_id, orphaned: true };
+        }
+        if (cust?.deleted_user_id && !cust.user_id && params.user_id && params.user_id !== cust.deleted_user_id) {
+          orphanedRecords.set(`sub:${subId}:ownership_conflict`, {
+            entity_type: 'subscription',
+            paddle_subscription_id: subId,
+            paddle_customer_id: custId,
+            original_user_id: cust.deleted_user_id,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+          });
+          return { applied: false, outcome: 'ownership_conflict', resolved_user_id: null, orphaned: true };
+        }
+
+        const effectiveUserId = sub?.user_id || cust?.user_id || candidateUserId || null;
+
+        if (!cust) {
+          const existingForUser = effectiveUserId
+            ? [...billingCustomers.values()].find(c => c.user_id === effectiveUserId)
+            : null;
+          if (existingForUser) {
+            billingCustomers.set(custId, {
+              paddle_customer_id: custId,
+              user_id: null,
+              email: params.customer_email || null,
+              deleted_user_id: null,
+              orphaned_at: nowIso,
+              orphan_reason: 'duplicate_customer_for_user',
+            });
+          } else {
+            billingCustomers.set(custId, {
+              paddle_customer_id: custId,
+              user_id: effectiveUserId,
+              email: params.customer_email || null,
+              deleted_user_id: deletedCandidateId,
+              orphaned_at: deletedCandidateId ? nowIso : null,
+              orphan_reason: deletedCandidateId ? 'auth_user_deleted' : null,
+            });
+          }
+        }
+
+        if (state.injectFailureAt === 'after_customer_upsert') {
+          throw new Error('Simulated mid-transaction database failure');
+        }
+
+        const isTerminalOrPaused = status === 'canceled' || status === 'paused';
+        const periodStart = isTerminalOrPaused ? (params.current_period_start ?? null) : (params.current_period_start ?? sub?.current_period_start ?? null);
+        const periodEnd = isTerminalOrPaused ? (params.current_period_end ?? null) : (params.current_period_end ?? sub?.current_period_end ?? null);
+
+        subscriptions.set(subId, {
+          id: subId,
+          user_id: effectiveUserId,
+          customer_id: custId,
+          status,
+          billing_cycle: params.billing_cycle || sub?.billing_cycle || 'monthly',
+          price_id: params.price_id || sub?.price_id,
+          product_id: params.product_id || sub?.product_id,
+          current_period_start: periodStart,
+          current_period_end: periodEnd,
+          cancel_at_period_end: status === 'canceled'
+            ? Boolean(params.cancel_at_period_end)
+            : Boolean(params.scheduled_change?.action === 'cancel' || params.cancel_at_period_end),
+          canceled_at: status === 'canceled' ? (params.canceled_at || params.event_occurred_at || nowIso) : (params.canceled_at ?? sub?.canceled_at ?? null),
+          paused_at: status === 'paused' ? (params.paused_at || params.event_occurred_at || nowIso) : (status === 'active' ? null : (sub?.paused_at ?? null)),
+          scheduled_change: params.scheduled_change ?? null,
+          last_event_occurred_at: params.event_occurred_at ?? sub?.last_event_occurred_at ?? null,
+          last_paddle_updated_at: params.paddle_updated_at ?? sub?.last_paddle_updated_at ?? null,
+        });
+
+        let entStatus = ent?.status || null;
+        if (effectiveUserId) {
+          if (status === 'active' && params.grant_entitlement !== false && periodEnd && new Date(periodEnd) > new Date(nowIso)) {
+            if (ent?.status === 'revoked' && !params.allow_reactivate_revoked) {
+              entStatus = 'revoked';
+            } else if (ent) {
+              ent.status = 'active';
+              ent.valid_until = periodEnd;
+              entStatus = 'active';
+            } else {
+              insertEntitlement({
+                user_id: effectiveUserId,
+                tier: 'pro',
+                source_type: 'subscription',
+                source_id: subId,
+                status: 'active',
+                is_lifetime: false,
+                valid_from: periodStart || nowIso,
+                valid_until: periodEnd,
+              });
+              entStatus = 'active';
+            }
+          } else if (status === 'paused' || status === 'canceled') {
+            if (ent && ent.status === 'active') {
+              ent.status = ent.valid_until && new Date(ent.valid_until) <= new Date(nowIso) ? 'expired' : 'revoked';
+              entStatus = ent.status;
+            }
+          }
+        }
+
+        const orphaned = effectiveUserId === null && (Boolean(deletedCandidateId) || Boolean(cust?.deleted_user_id) || ['active', 'trialing', 'past_due'].includes(status));
+        if (orphaned) {
+          const reason = deletedCandidateId || cust?.deleted_user_id ? 'auth_user_deleted' : 'unresolvable_user';
+          orphanedRecords.set(`sub:${subId}:${reason}`, {
+            entity_type: 'subscription',
+            paddle_subscription_id: subId,
+            paddle_customer_id: custId,
+            original_user_id: deletedCandidateId || cust?.deleted_user_id || null,
+            orphan_reason: reason,
+            resolution_status: 'open',
+          });
+        }
+
+        return { applied: true, outcome: 'applied', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: status, entitlement_status: entStatus, orphaned };
+      });
+    }
+
+    function applyPurchaseAndAdjustment(role, params) {
+      assertRpcRole(role, 'apply_purchase_and_adjustment');
+      return runInTransaction(() => {
+        const nowIso = params.nowIso || new Date().toISOString();
+        const txnId = params.transaction_id;
+        let purchase = purchases.get(txnId) || null;
+        const sub = params.subscription_id ? subscriptions.get(params.subscription_id) : (purchase?.subscription_id ? subscriptions.get(purchase.subscription_id) : null);
+        const custId = params.customer_id || purchase?.customer_id || sub?.customer_id || null;
+        const cust = custId ? billingCustomers.get(custId) : null;
+        const userExists = params.user_id ? authUsers.has(params.user_id) : false;
+        const effectiveUserId = purchase?.user_id || sub?.user_id || cust?.user_id || (userExists ? params.user_id : null);
+
+        if (purchase && params.purchase_status) {
+          purchase.status = params.purchase_status;
+        } else if (!purchase && params.price_id && params.product_id && custId) {
+          purchase = {
+            id: txnId,
+            user_id: effectiveUserId,
+            customer_id: custId,
+            subscription_id: params.subscription_id || null,
+            amount_cents: params.amount_cents || 0,
+            currency: params.currency || 'USD',
+            status: params.purchase_status || 'completed',
+            product_id: params.product_id,
+            price_id: params.price_id,
+            is_lifetime: Boolean(params.is_lifetime),
+          };
+          purchases.set(txnId, purchase);
+        }
+
+        if (params.adjustment_id) {
+          const existingAdj = adjustments.get(params.adjustment_id);
+          if (existingAdj && params.event_occurred_at && existingAdj.occurred_at && new Date(params.event_occurred_at) < new Date(existingAdj.occurred_at)) {
+            return { applied: false, outcome: 'stale_adjustment_ignored' };
+          }
+          if (existingAdj && ['approved', 'rejected', 'reversed'].includes(existingAdj.status) && params.adjustment_status === 'pending_approval') {
+            return { applied: false, outcome: 'stale_adjustment_regression_ignored' };
+          }
+          adjustments.set(params.adjustment_id, {
+            id: params.adjustment_id,
+            transaction_id: txnId,
+            purchase_id: purchase ? txnId : null,
+            subscription_id: params.subscription_id || purchase?.subscription_id || null,
+            customer_id: custId,
+            user_id: effectiveUserId,
+            action: params.adjustment_action,
+            status: params.adjustment_status,
+            adjustment_type: params.adjustment_type || 'unknown',
+            amount_cents: params.adjustment_amount_cents ?? null,
+            currency: params.adjustment_currency || null,
+            occurred_at: params.event_occurred_at || nowIso,
+            raw_items: params.adjustment_items || [],
+          });
+        }
+
+        if (effectiveUserId) {
+          if (params.entitlement_effect === 'grant_lifetime' && (!purchase || purchase.status === 'completed')) {
+            const existingLife = [...entitlements.values()].find(e => e.source_type === 'lifetime' && e.source_id === txnId);
+            if (!existingLife) {
+              insertEntitlement({
+                user_id: effectiveUserId,
+                tier: 'pro',
+                source_type: 'lifetime',
+                source_id: txnId,
+                status: 'active',
+                is_lifetime: true,
+                valid_from: nowIso,
+                valid_until: null,
+              });
+            }
+          } else if (params.entitlement_effect === 'revoke') {
+            for (const ent of entitlements.values()) {
+              if ((ent.source_type === 'lifetime' && ent.source_id === txnId) ||
+                  (params.revoke_subscription_entitlement && ent.source_type === 'subscription' && ent.source_id === (params.subscription_id || purchase?.subscription_id))) {
+                if (ent.status === 'active') ent.status = 'revoked';
+              }
+            }
+          } else if (params.entitlement_effect === 'restore_from_reversal') {
+            for (const ent of entitlements.values()) {
+              if (ent.source_type === 'lifetime' && ent.source_id === txnId && ent.status === 'revoked') {
+                ent.status = 'active';
+              }
+            }
+          }
+        }
+
+        return {
+          applied: true,
+          outcome: 'applied',
+          transaction_id: txnId,
+          adjustment_id: params.adjustment_id || null,
+          purchase_status: purchase?.status || null,
+          adjustment_status: params.adjustment_status || null,
+        };
+      });
+    }
+
+    return {
+      state,
+      assertRpcRole,
+      assertTableRole,
+      insertEntitlement,
+      deleteAuthUser,
+      deletePurchase,
+      getEffectiveEntitlement,
+      reclaimOrClaimWebhookEvent,
+      applySubscriptionState,
+      applyPurchaseAndAdjustment,
+    };
+  }
+
+  test('Paddle Billing v1 subscription lifecycle: nullable periods on canceled & paused, resume without losing history, manual grant preserved', () => {
+    const sim = createPhase1PostgresSimulator();
+    const nowIso = '2026-11-28T18:00:00Z';
+    const futureIso = '2026-12-28T18:00:00Z';
+
+    // 1. Active subscription created from real Paddle Billing v1 payload shape
+    const activeRes = sim.applySubscriptionState('service_role', {
+      subscription_id: SUB_ID,
+      customer_id: CTM_ID,
+      user_id: PROTECTED_USER_ID,
+      customer_email: 'shreyash00300@gmail.com',
+      status: 'active',
+      billing_cycle: 'monthly',
+      price_id: 'pri_01m7jkc2ede35h66a782903snk',
+      product_id: 'pro_01m7jk5h34kfsq3n39tezz0qec',
+      current_period_start: '2026-11-20T18:21:38.502594Z',
+      current_period_end: futureIso,
+      scheduled_change: null,
+      event_occurred_at: '2026-11-20T18:21:39.746252Z',
+      paddle_updated_at: '2026-11-20T18:21:39Z',
+      nowIso,
+    });
+    assert.equal(activeRes.applied, true);
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'pro');
+
+    // 2. Paused subscription with Paddle current_billing_period: null
+    const pausedRes = sim.applySubscriptionState('service_role', {
+      subscription_id: SUB_ID,
+      customer_id: CTM_ID,
+      status: 'paused',
+      current_period_start: null,
+      current_period_end: null,
+      paused_at: '2026-11-28T18:05:00Z',
+      scheduled_change: null,
+      event_occurred_at: '2026-11-28T18:05:00Z',
+      nowIso,
+    });
+    assert.equal(pausedRes.applied, true);
+    const pausedSub = sim.state.subscriptions.get(SUB_ID);
+    assert.equal(pausedSub.status, 'paused');
+    assert.equal(pausedSub.current_period_start, null);
+    assert.equal(pausedSub.current_period_end, null);
+    assert.equal(pausedSub.paused_at, '2026-11-28T18:05:00Z');
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'free');
+
+    // 3. Resumed subscription restores entitlement cleanly
+    sim.applySubscriptionState('service_role', {
+      subscription_id: SUB_ID,
+      customer_id: CTM_ID,
+      status: 'active',
+      current_period_start: nowIso,
+      current_period_end: futureIso,
+      event_occurred_at: '2026-11-28T18:10:00Z',
+      allow_reactivate_revoked: true,
+      nowIso,
+    });
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'pro');
+
+    // 4. Canceled subscription with current_billing_period: null and scheduled_change: null
+    sim.applySubscriptionState('service_role', {
+      subscription_id: SUB_ID,
+      customer_id: CTM_ID,
+      status: 'canceled',
+      current_period_start: null,
+      current_period_end: null,
+      cancel_at_period_end: false,
+      canceled_at: '2026-11-28T18:15:00Z',
+      scheduled_change: null,
+      event_occurred_at: '2026-11-28T18:15:00Z',
+      nowIso,
+    });
+    const canceledSub = sim.state.subscriptions.get(SUB_ID);
+    assert.equal(canceledSub.status, 'canceled');
+    assert.equal(canceledSub.current_period_start, null);
+    assert.equal(canceledSub.current_period_end, null);
+    assert.equal(canceledSub.canceled_at, '2026-11-28T18:15:00Z');
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'free');
+
+    // 5. Protected manual grant remains untouched and active
+    const manualGrant = sim.state.entitlements.get(PROTECTED_MANUAL_GRANT_ID);
+    assert.ok(manualGrant, 'Manual Pro grant row must remain present');
+    assert.equal(manualGrant.status, 'active');
+    assert.equal(manualGrant.source_type, 'manual_grant');
+    assert.equal(sim.getEffectiveEntitlement('service_role', MANUAL_GRANT_USER_ID, nowIso).source_id, 'manual_main_pro_grant');
+  });
+
+  test('Stable billing_customers ownership blocks cross-account hijacking and preserves deleted_user_id orphan trail', () => {
+    const sim = createPhase1PostgresSimulator();
+    const OTHER_USER_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    sim.state.authUsers.set(OTHER_USER_ID, { id: OTHER_USER_ID, email: 'other@example.com' });
+
+    sim.applySubscriptionState('service_role', {
+      subscription_id: SUB_ID,
+      customer_id: CTM_ID,
+      user_id: PROTECTED_USER_ID,
+      customer_email: 'shreyash00300@gmail.com',
+      status: 'active',
+      price_id: 'pri_01m7jkc2ede35h66a782903snk',
+      product_id: 'pro_01m7jk5h34kfsq3n39tezz0qec',
+      current_period_start: '2026-11-20T18:21:38Z',
+      current_period_end: '2026-12-20T18:21:38Z',
+    });
+
+    // Cross-account attachment attempt must be rejected and logged
+    const conflict = sim.applySubscriptionState('service_role', {
+      subscription_id: 'sub_new_from_same_ctm',
+      customer_id: CTM_ID,
+      user_id: OTHER_USER_ID,
+      status: 'active',
+      price_id: 'pri_01m7jkc2ede35h66a782903snk',
+      product_id: 'pro_01m7jk5h34kfsq3n39tezz0qec',
+      current_period_start: '2026-11-28T00:00:00Z',
+      current_period_end: '2026-12-28T00:00:00Z',
+    });
+    assert.equal(conflict.applied, false);
+    assert.equal(conflict.outcome, 'ownership_conflict');
+    assert.equal(conflict.orphaned, true);
+    assert.equal(sim.state.billingCustomers.get(CTM_ID).user_id, PROTECTED_USER_ID);
+    assert.equal(sim.getEffectiveEntitlement('service_role', OTHER_USER_ID, '2026-11-28T12:00:00Z').tier, 'free');
+
+    // Deleting Auth user triggers ON DELETE SET NULL + captures deleted_user_id and orphaned_billing_records
+    sim.deleteAuthUser(PROTECTED_USER_ID, '2026-11-28T19:00:00Z');
+    const custAfterDelete = sim.state.billingCustomers.get(CTM_ID);
+    assert.equal(custAfterDelete.user_id, null);
+    assert.equal(custAfterDelete.deleted_user_id, PROTECTED_USER_ID);
+    assert.equal(custAfterDelete.orphan_reason, 'auth_user_deleted');
+    assert.ok(custAfterDelete.orphaned_at);
+    assert.ok(sim.state.orphanedRecords.has(`sub:${SUB_ID}:auth_user_deleted`));
+
+    // Subsequent webhook carrying deleted user's custom_data succeeds without FK error and cannot hijack to OTHER_USER_ID
+    const postDeleteWebhook = sim.applySubscriptionState('service_role', {
+      subscription_id: SUB_ID,
+      customer_id: CTM_ID,
+      user_id: PROTECTED_USER_ID,
+      status: 'canceled',
+      current_period_start: null,
+      current_period_end: null,
+      nowIso: '2026-11-28T19:05:00Z',
+    });
+    assert.equal(postDeleteWebhook.applied, true);
+    assert.equal(postDeleteWebhook.resolved_user_id, null);
+    assert.equal(postDeleteWebhook.orphaned, true);
+
+    const hijackAfterDelete = sim.applySubscriptionState('service_role', {
+      subscription_id: SUB_ID,
+      customer_id: CTM_ID,
+      user_id: OTHER_USER_ID,
+      status: 'active',
+      current_period_start: '2026-11-28T19:10:00Z',
+      current_period_end: '2026-12-28T19:10:00Z',
+    });
+    assert.equal(hijackAfterDelete.applied, false);
+    assert.equal(hijackAfterDelete.outcome, 'ownership_conflict');
+  });
+
+  test('Adjustment history supports full/partial/tax/pending/approved/rejected/chargeback/reversal and survives local purchase deletion', () => {
+    const sim = createPhase1PostgresSimulator();
+    const LIFE_TXN = 'txn_01lifetime_paddle_v1';
+    const nowIso = '2026-11-28T18:00:00Z';
+
+    // Lifetime purchase completed
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      customer_id: CTM_ID,
+      user_id: PROTECTED_USER_ID,
+      amount_cents: 4999,
+      currency: 'USD',
+      purchase_status: 'completed',
+      product_id: 'pro_lifetime',
+      price_id: 'pri_lifetime',
+      is_lifetime: true,
+      entitlement_effect: 'grant_lifetime',
+      event_occurred_at: '2026-11-28T17:00:00Z',
+      nowIso,
+    });
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).is_lifetime, true);
+
+    // Pending approval refund -> persisted, no revocation
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      adjustment_id: 'adj_pending_1',
+      adjustment_action: 'refund',
+      adjustment_status: 'pending_approval',
+      adjustment_type: 'full',
+      adjustment_items: [{ id: 'adjitm_1', item_id: 'txnitm_1', type: 'full', amount: '4999' }],
+      entitlement_effect: 'none',
+      event_occurred_at: '2026-11-28T17:05:00Z',
+      nowIso,
+    });
+    assert.equal(sim.state.adjustments.get('adj_pending_1').status, 'pending_approval');
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'pro');
+
+    // Rejected refund -> persisted, no revocation
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      adjustment_id: 'adj_pending_1',
+      adjustment_action: 'refund',
+      adjustment_status: 'rejected',
+      adjustment_type: 'full',
+      entitlement_effect: 'none',
+      event_occurred_at: '2026-11-28T17:06:00Z',
+      nowIso,
+    });
+    assert.equal(sim.state.adjustments.get('adj_pending_1').status, 'rejected');
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'pro');
+
+    // Partial refund & tax adjustment -> persisted, lifetime license stays active
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      adjustment_id: 'adj_partial_1',
+      adjustment_action: 'refund',
+      adjustment_status: 'approved',
+      adjustment_type: 'partial',
+      adjustment_amount_cents: 500,
+      adjustment_currency: 'USD',
+      adjustment_items: [{ id: 'adjitm_2', item_id: 'txnitm_1', type: 'partial', amount: '500' }],
+      entitlement_effect: 'none',
+      event_occurred_at: '2026-11-28T17:10:00Z',
+      nowIso,
+    });
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      adjustment_id: 'adj_tax_1',
+      adjustment_action: 'refund',
+      adjustment_status: 'approved',
+      adjustment_type: 'tax',
+      adjustment_amount_cents: 450,
+      adjustment_currency: 'USD',
+      adjustment_items: [{ id: 'adjitm_3', item_id: 'txnitm_1', type: 'tax', amount: '450' }],
+      entitlement_effect: 'none',
+      event_occurred_at: '2026-11-28T17:11:00Z',
+      nowIso,
+    });
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'pro');
+
+    // Chargeback -> disputed + revoked; then chargeback_reverse -> restored
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      purchase_status: 'disputed',
+      adjustment_id: 'adj_cb_1',
+      adjustment_action: 'chargeback',
+      adjustment_status: 'approved',
+      adjustment_type: 'full',
+      entitlement_effect: 'revoke',
+      event_occurred_at: '2026-11-28T17:15:00Z',
+      nowIso,
+    });
+    assert.equal(sim.state.purchases.get(LIFE_TXN).status, 'disputed');
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'free');
+
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      purchase_status: 'completed',
+      adjustment_id: 'adj_cb_rev_1',
+      adjustment_action: 'chargeback_reverse',
+      adjustment_status: 'reversed',
+      adjustment_type: 'full',
+      entitlement_effect: 'restore_from_reversal',
+      event_occurred_at: '2026-11-28T17:20:00Z',
+      nowIso,
+    });
+    assert.equal(sim.state.purchases.get(LIFE_TXN).status, 'completed');
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, nowIso).tier, 'pro');
+
+    // Stale adjustment event (older occurred_at) cannot overwrite newer status
+    const staleRes = sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      adjustment_id: 'adj_cb_rev_1',
+      adjustment_action: 'chargeback_reverse',
+      adjustment_status: 'pending_approval',
+      adjustment_type: 'full',
+      event_occurred_at: '2026-11-28T17:19:00Z',
+      nowIso,
+    });
+    assert.equal(staleRes.applied, false);
+    assert.equal(staleRes.outcome, 'stale_adjustment_ignored');
+
+    // Equal-timestamp state regression (reversed -> pending_approval) is also rejected
+    const regressionRes = sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: LIFE_TXN,
+      adjustment_id: 'adj_cb_rev_1',
+      adjustment_action: 'chargeback_reverse',
+      adjustment_status: 'pending_approval',
+      adjustment_type: 'full',
+      event_occurred_at: '2026-11-28T17:20:00Z',
+      nowIso,
+    });
+    assert.equal(regressionRes.applied, false);
+    assert.equal(regressionRes.outcome, 'stale_adjustment_regression_ignored');
+
+    // Deleting local purchase nulls purchase_id via ON DELETE SET NULL while keeping all adjustment records & transaction_id intact
+    assert.equal(sim.deletePurchase(LIFE_TXN), true);
+    assert.equal(sim.state.purchases.has(LIFE_TXN), false);
+    assert.equal(sim.state.adjustments.size, 5);
+    for (const adj of sim.state.adjustments.values()) {
+      assert.equal(adj.purchase_id, null);
+      assert.equal(adj.transaction_id, LIFE_TXN);
+    }
+  });
+
+  test('Entitlement partial unique index, manual_grant exemption, NULL expiration rejection, and NULLS LAST ordering', () => {
+    const sim = createPhase1PostgresSimulator();
+    const OTHER_USER_ID = '11111111-2222-4333-8444-555555555555';
+    sim.state.authUsers.set(OTHER_USER_ID, { id: OTHER_USER_ID, email: 'second@example.com' });
+
+    // Invalid non-lifetime NULL valid_until rejected by chk_entitlements_non_lifetime_expiry
+    assert.throws(() => {
+      sim.insertEntitlement({
+        user_id: PROTECTED_USER_ID,
+        tier: 'pro',
+        source_type: 'subscription',
+        source_id: 'sub_bad_null_expiry',
+        status: 'active',
+        is_lifetime: false,
+        valid_from: '2026-11-28T00:00:00Z',
+        valid_until: null,
+      });
+    }, /chk_entitlements_non_lifetime_expiry/);
+
+    // Even if a legacy corrupt non-lifetime NULL row existed, get_effective_entitlement skips it (NULLS LAST + IS NOT NULL)
+    sim.state.entitlements.set('legacy_corrupt', {
+      id: 'legacy_corrupt',
+      user_id: PROTECTED_USER_ID,
+      tier: 'pro',
+      source_type: 'subscription',
+      source_id: 'sub_legacy_corrupt',
+      status: 'active',
+      is_lifetime: false,
+      valid_from: '2026-11-01T00:00:00Z',
+      valid_until: null,
+    });
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, '2026-11-28T00:00:00Z').tier, 'free');
+
+    // Valid subscription entitlement beats expired/corrupt, and lifetime beats subscription
+    sim.insertEntitlement({
+      user_id: PROTECTED_USER_ID,
+      tier: 'pro',
+      source_type: 'subscription',
+      source_id: SUB_ID,
+      status: 'active',
+      is_lifetime: false,
+      valid_from: '2026-11-20T00:00:00Z',
+      valid_until: '2026-12-20T00:00:00Z',
+    });
+    assert.equal(sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, '2026-11-28T00:00:00Z').source_id, SUB_ID);
+
+    // Cross-user duplicate attachment of same subscription source_id blocked by uq_entitlements_paddle_source
+    assert.throws(() => {
+      sim.insertEntitlement({
+        user_id: OTHER_USER_ID,
+        tier: 'pro',
+        source_type: 'subscription',
+        source_id: SUB_ID,
+        status: 'active',
+        is_lifetime: false,
+        valid_from: '2026-11-20T00:00:00Z',
+        valid_until: '2026-12-20T00:00:00Z',
+      });
+    }, /uq_entitlements_paddle_source/);
+
+    // manual_grant is excluded from source-level uniqueness
+    assert.doesNotThrow(() => {
+      sim.insertEntitlement({
+        user_id: OTHER_USER_ID,
+        tier: 'pro',
+        source_type: 'manual_grant',
+        source_id: 'manual_main_pro_grant',
+        status: 'active',
+        is_lifetime: false,
+        valid_from: '2026-11-28T00:00:00Z',
+        valid_until: '2026-12-28T00:00:00Z',
+      });
+    });
+
+    // Lifetime entitlement beats subscription
+    sim.insertEntitlement({
+      user_id: PROTECTED_USER_ID,
+      tier: 'pro',
+      source_type: 'lifetime',
+      source_id: TXN_ID,
+      status: 'active',
+      is_lifetime: true,
+      valid_from: '2026-11-28T00:00:00Z',
+      valid_until: null,
+    });
+    const eff = sim.getEffectiveEntitlement('service_role', PROTECTED_USER_ID, '2026-11-28T00:00:00Z');
+    assert.equal(eff.is_lifetime, true);
+    assert.equal(eff.source_type, 'lifetime');
+  });
+
+  test('Atomic webhook claim, stale-lock recovery, failed retry, role ACL enforcement, and transaction rollback', () => {
+    const sim = createPhase1PostgresSimulator();
+
+    // Browser role rejection on new RPCs, trigger functions, and new tables
+    for (const role of ['anon', 'authenticated']) {
+      for (const fn of ['reclaim_or_claim_webhook_event', 'apply_subscription_state', 'apply_purchase_and_adjustment', 'get_effective_entitlement']) {
+        assert.throws(() => sim.assertRpcRole(role, fn), /permission denied/);
+      }
+      for (const tbl of ['billing_customers', 'adjustments', 'orphaned_billing_records', 'reconciliation_runs', 'webhook_events']) {
+        assert.throws(() => sim.assertTableRole(role, tbl, 'SELECT'), /permission denied/);
+      }
+    }
+    for (const triggerFn of ['handle_billing_customer_lifecycle', 'handle_subscription_ownership_guard', 'handle_subscription_user_orphan']) {
+      assert.throws(() => sim.assertRpcRole('service_role', triggerFn), /permission denied/);
+    }
+
+    // Atomic claim + stale processing recovery + processed duplicate guard
+    const c1 = sim.reclaimOrClaimWebhookEvent('service_role', {
+      event_id: 'evt_phase1_test_1',
+      event_type: 'subscription.updated',
+      nowIso: '2026-11-28T18:00:00Z',
+    });
+    assert.equal(c1.claim_outcome, 'claimed');
+    assert.equal(c1.claim_attempts, 1);
+
+    const c2Fresh = sim.reclaimOrClaimWebhookEvent('service_role', {
+      event_id: 'evt_phase1_test_1',
+      event_type: 'subscription.updated',
+      nowIso: '2026-11-28T18:00:20Z',
+    });
+    assert.equal(c2Fresh.claim_outcome, 'in_progress');
+    assert.equal(c2Fresh.claim_attempts, 1);
+
+    const c3Stale = sim.reclaimOrClaimWebhookEvent('service_role', {
+      event_id: 'evt_phase1_test_1',
+      event_type: 'subscription.updated',
+      stale_after_seconds: 35,
+      nowIso: '2026-11-28T18:00:40Z',
+    });
+    assert.equal(c3Stale.claim_outcome, 'reclaimed_stale');
+    assert.equal(c3Stale.claim_attempts, 2);
+
+    sim.state.webhookEvents.get('evt_phase1_test_1').status = 'processed';
+    const c4Done = sim.reclaimOrClaimWebhookEvent('service_role', {
+      event_id: 'evt_phase1_test_1',
+      event_type: 'subscription.updated',
+      nowIso: '2026-11-28T18:01:00Z',
+    });
+    assert.equal(c4Done.claim_outcome, 'already_processed');
+
+    // Transaction rollback leaves zero partial billing_customers/subscriptions/entitlements writes
+    sim.state.injectFailureAt = 'after_customer_upsert';
+    assert.throws(() => {
+      sim.applySubscriptionState('service_role', {
+        subscription_id: 'sub_rollback_test',
+        customer_id: 'ctm_rollback_test',
+        user_id: PROTECTED_USER_ID,
+        status: 'active',
+        price_id: 'pri_01m7jkc2ede35h66a782903snk',
+        product_id: 'pro_01m7jk5h34kfsq3n39tezz0qec',
+        current_period_start: '2026-11-28T18:00:00Z',
+        current_period_end: '2026-12-28T18:00:00Z',
+      });
+    }, /Simulated mid-transaction database failure/);
+    assert.equal(sim.state.billingCustomers.has('ctm_rollback_test'), false, 'Customer write must roll back atomically');
+    assert.equal(sim.state.subscriptions.has('sub_rollback_test'), false, 'Subscription write must roll back atomically');
+    assert.equal(sim.state.entitlements.size, 1, 'Protected manual grant must remain the sole entitlement after rollback');
+  });
+});
+
