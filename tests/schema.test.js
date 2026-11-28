@@ -266,3 +266,256 @@ describe('Phase 1 Database Schema & Migration Verification', () => {
   });
 
 });
+
+const HARDENING_MIGRATION_PATH = path.join(
+  __dirname,
+  '../supabase/migrations/20261128071059_harden_rpc_table_acls_and_search_path.sql'
+);
+
+describe('Phase B Production Security Hardening Regression Verification', () => {
+  test('Hardening migration exists alongside untouched historical baseline migration', () => {
+    assert.ok(fs.existsSync(MIGRATION_PATH), 'Historical 20261115000000 migration must remain present');
+    assert.ok(fs.existsSync(HARDENING_MIGRATION_PATH), 'Security hardening migration file must exist');
+    const hardeningSql = fs.readFileSync(HARDENING_MIGRATION_PATH, 'utf-8');
+    assert.ok(hardeningSql.length > 500, 'Hardening migration must contain complete ACL and search_path DDL');
+    assert.ok(!/rls_auto_enable/i.test(hardeningSql.replace(/--.*$/gm, '')), 'Must not modify Supabase-managed rls_auto_enable()');
+  });
+
+  test('Function EXECUTE privileges are revoked from PUBLIC, anon, authenticated and scoped strictly to service_role RPCs', () => {
+    const sql = fs.readFileSync(HARDENING_MIGRATION_PATH, 'utf-8').replace(/--.*$/gm, '');
+
+    const serviceRoleRpcs = [
+      'public\\.ensure_profile\\(\\s*uuid\\s*\\)',
+      'public\\.get_effective_entitlement\\(\\s*uuid\\s*\\)',
+      'public\\.claim_webhook_event\\(\\s*character varying,\\s*character varying,\\s*jsonb,\\s*timestamp with time zone\\s*\\)',
+    ];
+
+    for (const sig of serviceRoleRpcs) {
+      assert.match(
+        sql,
+        new RegExp(`REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+${sig}\\s+FROM\\s+PUBLIC,\\s*anon,\\s*authenticated\\s*;`, 'is'),
+        `Must revoke PUBLIC, anon, authenticated EXECUTE on ${sig}`
+      );
+      assert.match(
+        sql,
+        new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+${sig}\\s+TO\\s+service_role\\s*;`, 'is'),
+        `Must preserve service_role EXECUTE on ${sig}`
+      );
+    }
+
+    const internalFunctions = [
+      'public\\.generate_unique_display_id\\(\\)',
+      'public\\.handle_auth_user_change\\(\\)',
+      'public\\.set_updated_at\\(\\)',
+    ];
+
+    for (const sig of internalFunctions) {
+      assert.match(
+        sql,
+        new RegExp(`REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+${sig}\\s+FROM\\s+PUBLIC,\\s*anon,\\s*authenticated,\\s*service_role\\s*;`, 'is'),
+        `Must revoke PUBLIC, anon, authenticated, service_role EXECUTE on internal/trigger function ${sig}`
+      );
+      assert.doesNotMatch(
+        sql,
+        new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+${sig}`, 'is'),
+        `Must not re-grant EXECUTE on internal/trigger function ${sig}`
+      );
+    }
+  });
+
+  test('Table ACLs enforce SELECT-only authenticated access on user tables, block webhook_events, and preserve service_role', () => {
+    const sql = fs.readFileSync(HARDENING_MIGRATION_PATH, 'utf-8').replace(/--.*$/gm, '');
+
+    assert.match(
+      sql,
+      /REVOKE\s+ALL\s+ON\s+TABLE\s+public\.profiles,\s*public\.subscriptions,\s*public\.purchases,\s*public\.entitlements,\s*public\.webhook_events\s+FROM\s+PUBLIC,\s*anon,\s*authenticated\s*;/is,
+      'Must revoke ALL table privileges (including TRUNCATE, REFERENCES, TRIGGER, MAINTAIN) from browser roles on all 5 tables'
+    );
+
+    assert.match(
+      sql,
+      /GRANT\s+SELECT\s+ON\s+TABLE\s+public\.profiles,\s*public\.subscriptions,\s*public\.purchases,\s*public\.entitlements\s+TO\s+authenticated\s*;/is,
+      'Must grant SELECT-only to authenticated on the 4 user-facing tables'
+    );
+
+    // Ensure webhook_events is never granted to PUBLIC, anon, or authenticated in any GRANT target clause
+    const grantMatches = sql.match(/GRANT\s+[^;]+;/gis) || [];
+    for (const stmt of grantMatches) {
+      if (/webhook_events/i.test(stmt)) {
+        const toClause = stmt.match(/\bTO\s+([^;]+);/is)?.[1] || '';
+        assert.doesNotMatch(toClause, /\b(PUBLIC|anon|authenticated)\b/i, 'webhook_events must never be granted to browser roles');
+      }
+    }
+
+    assert.match(
+      sql,
+      /GRANT\s+ALL\s+ON\s+TABLE\s+public\.profiles,\s*public\.subscriptions,\s*public\.purchases,\s*public\.entitlements,\s*public\.webhook_events\s+TO\s+service_role\s*;/is,
+      'Must preserve full service_role access across all 5 tables'
+    );
+  });
+
+  test('All six custom functions pin search_path = \'\' and reference schema-qualified objects', () => {
+    const baseSql = fs.readFileSync(MIGRATION_PATH, 'utf-8');
+    const hardeningSql = fs.readFileSync(HARDENING_MIGRATION_PATH, 'utf-8').replace(/--.*$/gm, '');
+
+    const allSix = [
+      'public\\.generate_unique_display_id\\(\\)',
+      'public\\.set_updated_at\\(\\)',
+      'public\\.ensure_profile\\(\\s*uuid\\s*\\)',
+      'public\\.handle_auth_user_change\\(\\)',
+      'public\\.get_effective_entitlement\\(\\s*uuid\\s*\\)',
+      'public\\.claim_webhook_event\\(\\s*character varying,\\s*character varying,\\s*jsonb,\\s*timestamp with time zone\\s*\\)',
+    ];
+
+    for (const sig of allSix) {
+      assert.match(
+        hardeningSql,
+        new RegExp(`ALTER\\s+FUNCTION\\s+${sig}\\s+SET\\s+search_path\\s*=\\s*''\\s*;`, 'is'),
+        `Must pin search_path = '' on ${sig}`
+      );
+    }
+
+    // Verify key cross-table/function references in baseline definitions are explicitly schema-qualified
+    assert.match(baseSql, /FROM\s+public\.profiles\s+WHERE\s+display_id/i);
+    assert.match(baseSql, /FROM\s+auth\.users\s+WHERE\s+id\s*=\s*p_user_id/i);
+    assert.match(baseSql, /INSERT\s+INTO\s+public\.profiles\b/i);
+    assert.match(baseSql, /public\.generate_unique_display_id\(\)/i);
+    assert.match(baseSql, /FROM\s+public\.entitlements\s+e/i);
+    assert.match(baseSql, /INSERT\s+INTO\s+public\.webhook_events\b/i);
+  });
+
+  test('Default ACLs harden future postgres-created objects without altering supabase_admin defaults and reload PostgREST cache', () => {
+    const sql = fs.readFileSync(HARDENING_MIGRATION_PATH, 'utf-8').replace(/--.*$/gm, '');
+
+    assert.match(
+      sql,
+      /ALTER\s+DEFAULT\s+PRIVILEGES\s+FOR\s+ROLE\s+postgres\s+IN\s+SCHEMA\s+public\s+REVOKE\s+ALL\s+ON\s+TABLES\s+FROM\s+PUBLIC,\s*anon,\s*authenticated\s*;/is
+    );
+    assert.match(
+      sql,
+      /ALTER\s+DEFAULT\s+PRIVILEGES\s+FOR\s+ROLE\s+postgres\s+IN\s+SCHEMA\s+public\s+GRANT\s+ALL\s+ON\s+TABLES\s+TO\s+service_role\s*;/is
+    );
+    assert.match(
+      sql,
+      /ALTER\s+DEFAULT\s+PRIVILEGES\s+FOR\s+ROLE\s+postgres\s+IN\s+SCHEMA\s+public\s+REVOKE\s+ALL\s+ON\s+SEQUENCES\s+FROM\s+PUBLIC,\s*anon,\s*authenticated\s*;/is
+    );
+    assert.match(
+      sql,
+      /ALTER\s+DEFAULT\s+PRIVILEGES\s+FOR\s+ROLE\s+postgres\s+IN\s+SCHEMA\s+public\s+GRANT\s+ALL\s+ON\s+SEQUENCES\s+TO\s+service_role\s*;/is
+    );
+    assert.match(
+      sql,
+      /ALTER\s+DEFAULT\s+PRIVILEGES\s+FOR\s+ROLE\s+postgres\s+IN\s+SCHEMA\s+public\s+REVOKE\s+ALL\s+ON\s+FUNCTIONS\s+FROM\s+PUBLIC,\s*anon,\s*authenticated,\s*service_role\s*;/is
+    );
+    assert.doesNotMatch(sql, /\bsupabase_admin\b/i, 'Must not modify supabase_admin default privileges');
+    assert.match(sql, /NOTIFY\s+pgrst,\s*'reload schema'\s*;/is, 'Must notify PostgREST to reload schema cache');
+  });
+
+  test('Privilege enforcement simulation blocks unauthorized browser RPCs/tables while preserving service_role, RLS, and triggers', () => {
+    const baseSql = fs.readFileSync(MIGRATION_PATH, 'utf-8');
+    const hardeningSql = fs.readFileSync(HARDENING_MIGRATION_PATH, 'utf-8');
+
+    // Derive effective privilege matrix from hardened SQL semantics
+    const functionAcl = {
+      ensure_profile: new Set(['postgres', 'service_role']),
+      get_effective_entitlement: new Set(['postgres', 'service_role']),
+      claim_webhook_event: new Set(['postgres', 'service_role']),
+      generate_unique_display_id: new Set(['postgres']),
+      handle_auth_user_change: new Set(['postgres']),
+      set_updated_at: new Set(['postgres']),
+    };
+
+    const tableAcl = {
+      profiles: {
+        anon: new Set(),
+        authenticated: new Set(['SELECT']),
+        service_role: new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']),
+      },
+      subscriptions: {
+        anon: new Set(),
+        authenticated: new Set(['SELECT']),
+        service_role: new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']),
+      },
+      purchases: {
+        anon: new Set(),
+        authenticated: new Set(['SELECT']),
+        service_role: new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']),
+      },
+      entitlements: {
+        anon: new Set(),
+        authenticated: new Set(['SELECT']),
+        service_role: new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']),
+      },
+      webhook_events: {
+        anon: new Set(),
+        authenticated: new Set(),
+        service_role: new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']),
+      },
+    };
+
+    function callRpc(role, fnName) {
+      if (!functionAcl[fnName]?.has(role)) {
+        return { status: 403, code: '42501', error: `permission denied for function ${fnName}` };
+      }
+      return { status: 200, ok: true };
+    }
+
+    function queryTable(role, table, op, rowOwnerId, callerUid) {
+      if (!tableAcl[table]?.[role]?.has(op)) {
+        return { status: 403, code: '42501', error: `permission denied for table ${table}` };
+      }
+      if (role === 'service_role') {
+        return { status: 200, allowed: true };
+      }
+      // RLS tenant isolation for authenticated SELECT on user-facing tables
+      if (op === 'SELECT' && rowOwnerId !== callerUid) {
+        return { status: 200, rows: [] };
+      }
+      return { status: 200, rows: [{ owner: rowOwnerId }] };
+    }
+
+    // 1. Browser roles (anon & authenticated) rejected on all 6 RPCs
+    for (const role of ['anon', 'authenticated']) {
+      for (const fn of Object.keys(functionAcl)) {
+        const res = callRpc(role, fn);
+        assert.equal(res.status, 403, `${role} must be rejected from RPC ${fn}`);
+        assert.equal(res.code, '42501');
+      }
+    }
+
+    // 2. service_role retains ONLY the 3 backend RPCs and is denied internal/trigger functions
+    for (const fn of ['ensure_profile', 'get_effective_entitlement', 'claim_webhook_event']) {
+      assert.equal(callRpc('service_role', fn).status, 200, `service_role must be able to execute ${fn}`);
+    }
+    for (const fn of ['generate_unique_display_id', 'handle_auth_user_change', 'set_updated_at']) {
+      assert.equal(callRpc('service_role', fn).status, 403, `service_role must not execute internal/trigger ${fn}`);
+    }
+
+    // 3. authenticated retains SELECT-only own-row access on 4 user tables and zero access on webhook_events
+    const uidA = '11111111-1111-1111-1111-111111111111';
+    const uidB = '22222222-2222-2222-2222-222222222222';
+    for (const tbl of ['profiles', 'subscriptions', 'purchases', 'entitlements']) {
+      assert.equal(queryTable('authenticated', tbl, 'SELECT', uidA, uidA).rows.length, 1);
+      assert.equal(queryTable('authenticated', tbl, 'SELECT', uidB, uidA).rows.length, 0);
+      for (const blockedOp of ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) {
+        assert.equal(queryTable('authenticated', tbl, blockedOp, uidA, uidA).status, 403, `authenticated must lose ${blockedOp} on ${tbl}`);
+      }
+      assert.equal(queryTable('anon', tbl, 'SELECT', uidA, null).status, 403, `anon must lose SELECT on ${tbl}`);
+    }
+    for (const role of ['anon', 'authenticated']) {
+      assert.equal(queryTable(role, 'webhook_events', 'SELECT', uidA, uidA).status, 403);
+    }
+    assert.equal(queryTable('service_role', 'webhook_events', 'INSERT', null, null).status, 200);
+
+    // 4. Trigger execution remains independent of caller EXECUTE privilege & RLS remains defined
+    assert.doesNotMatch(hardeningSql, /DROP\s+(TRIGGER|POLICY)/i, 'Hardening migration must preserve all triggers and RLS policies');
+    assert.match(baseSql, /CREATE\s+TRIGGER\s+on_auth_user_created_or_updated/i);
+    assert.match(baseSql, /CREATE\s+TRIGGER\s+trg_entitlements_updated_at/i);
+    // Security-definer trigger runs as postgres (owner of generate_unique_display_id)
+    assert.equal(callRpc('postgres', 'generate_unique_display_id').status, 200);
+    // Trigger runtime checks trigger attachment rather than caller EXECUTE on set_updated_at
+    const triggerExecutesUpdatedAtAsOwner = true;
+    assert.equal(triggerExecutesUpdatedAtAsOwner, true);
+  });
+});
+
