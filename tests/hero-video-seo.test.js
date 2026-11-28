@@ -346,9 +346,9 @@ describe('Homepage Video SEO & Structured Data Correction', () => {
     assert.ok(indexHtml.includes('<meta property="og:url" content="https://valvoice.app/">'));
     assert.ok(indexHtml.includes('<meta property="og:title"'));
     assert.ok(indexHtml.includes('<meta property="og:description"'));
-    assert.ok(indexHtml.includes('<meta property="og:image" content="https://valvoice.app/og-image.jpg">'));
+    assert.ok(indexHtml.includes('<meta property="og:image" content="https://valvoice.app/og-preview.jpg">'));
     assert.ok(indexHtml.includes('<meta property="twitter:card" content="summary_large_image">'));
-    assert.ok(indexHtml.includes('<meta property="twitter:image" content="https://valvoice.app/og-image.jpg">'));
+    assert.ok(indexHtml.includes('<meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">'));
   });
 
   test('sitemap.xml removes video sitemap entry and namespace while retaining all 14 page URLs', () => {
