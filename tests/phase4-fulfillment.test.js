@@ -775,8 +775,10 @@ describe('3. Phase B Account UI, Checkout Success States & Invariants', () => {
     const media992Block = css.slice(css.indexOf('@media (max-width: 992px)'), css.indexOf('@media (max-width: 600px)'));
     assert.match(media992Block, /nav\s+ul\s*\{[^}]*display:\s*none/is);
     assert.match(media992Block, /\.mobile-menu-btn\s*\{[^}]*display:\s*inline-flex/is);
-    // Dropdown email wraps cleanly instead of clipping off-card
+    // Dropdown email wraps cleanly instead of clipping off-card, and mobile dropdown avoids left-edge clip
     assert.match(css, /\.vv-dropdown-email\s*\{[^}]*white-space:\s*normal/is);
+    const media560Block = css.slice(css.indexOf('@media (max-width: 560px)'));
+    assert.match(media560Block, /\.vv-account-dropdown\s*\{[^}]*right:\s*-48px/is);
 
     // Compact top-right trigger avoids long raw email truncation in navbar while preserving full email in title/dropdown
     assert.ok(accountJs.includes('>Account</span>'));

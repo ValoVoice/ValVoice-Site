@@ -2405,6 +2405,10 @@ a.clickable-step:hover {
         padding: 4px 8px 4px 4px;
         gap: 6px;
     }
+    .vv-account-dropdown {
+        right: -48px;
+        width: min(320px, calc(100vw - 24px));
+    }
     .vv-account-hero-card,
     .vv-account-card {
         padding: 20px;
