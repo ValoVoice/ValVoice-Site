@@ -54,13 +54,46 @@ const { verifyEntitlementToken } = require('../lib/token');
 function createMockSupabase(seed = {}) {
   const state = {
     profiles: new Map(Object.entries(seed.profiles || {})),
+    billing_customers: new Map(Object.entries(seed.billing_customers || {})),
     subscriptions: new Map(Object.entries(seed.subscriptions || {})),
     purchases: new Map(Object.entries(seed.purchases || {})),
+    adjustments: new Map(Object.entries(seed.adjustments || {})),
     entitlements: new Map(Object.entries(seed.entitlements || {})),
     webhook_events: new Map(Object.entries(seed.webhook_events || {})),
+    orphaned_billing_records: new Map(Object.entries(seed.orphaned_billing_records || {})),
+    checkout_sessions: new Map(Object.entries(seed.checkout_sessions || {})),
+    sync_rate_limits: new Map(Object.entries(seed.sync_rate_limits || {})),
     users: new Map(Object.entries(seed.users || {})),
     failNext: null, // optional hook: (table, method, queryStr, body) => Error|null
   };
+
+  function cloneState() {
+    const copy = {};
+    for (const key of [
+      'profiles', 'billing_customers', 'subscriptions', 'purchases', 'adjustments',
+      'entitlements', 'webhook_events', 'orphaned_billing_records', 'checkout_sessions', 'sync_rate_limits',
+    ]) {
+      copy[key] = new Map([...state[key].entries()].map(([k, v]) => [k, structuredClone(v)]));
+    }
+    return copy;
+  }
+
+  function restoreState(snap) {
+    for (const [key, map] of Object.entries(snap)) {
+      state[key].clear();
+      for (const [k, v] of map.entries()) state[key].set(k, v);
+    }
+  }
+
+  function runInTransaction(fn) {
+    const snap = cloneState();
+    try {
+      return fn();
+    } catch (err) {
+      restoreState(snap);
+      throw err;
+    }
+  }
 
   function parseFilters(queryStr) {
     const filters = [];
@@ -117,7 +150,10 @@ function createMockSupabase(seed = {}) {
   }
 
   function getPkField(table) {
-    return table === 'webhook_events' ? 'event_id' : 'id';
+    if (table === 'webhook_events') return 'event_id';
+    if (table === 'billing_customers') return 'paddle_customer_id';
+    if (table === 'sync_rate_limits') return 'user_id';
+    return 'id';
   }
 
   async function query(table, method, queryStr = '', body = null, prefer = null) {
@@ -147,7 +183,6 @@ function createMockSupabase(seed = {}) {
     }
 
     if (method === 'POST') {
-      // Enforce purchases.subscription_id FK constraint
       if (table === 'purchases' && body.subscription_id) {
         if (!state.subscriptions.has(body.subscription_id)) {
           const fkErr = new Error(`insert or update on table "purchases" violates foreign key constraint "purchases_subscription_id_fkey"`);
@@ -194,15 +229,67 @@ function createMockSupabase(seed = {}) {
     throw new Error(`Unsupported method: ${method}`);
   }
 
+  function authUserExists(uid) {
+    if (!uid) return false;
+    // In Phase 4 tests without users map populated, treat UUIDs as valid auth users unless explicitly seeded in deletedUsers
+    if (seed.authUsers instanceof Set) return seed.authUsers.has(uid);
+    return true;
+  }
+
   async function rpc(fn, params = {}) {
     if (state.failNext) {
       const err = state.failNext('rpc:' + fn, 'POST', '', params);
       if (err) throw err;
     }
 
+    const nowIso = new Date().toISOString();
+
+    if (fn === 'reclaim_or_claim_webhook_event') {
+      return runInTransaction(() => {
+        const existing = state.webhook_events.get(params.p_event_id);
+        const staleSecs = params.p_stale_after_seconds ?? 35;
+        if (!existing) {
+          state.webhook_events.set(params.p_event_id, {
+            event_id: params.p_event_id,
+            event_type: params.p_event_type,
+            payload: params.p_payload,
+            status: 'processing',
+            attempts: 1,
+            error_message: null,
+            occurred_at: params.p_occurred_at,
+            received_at: nowIso,
+            processed_at: null,
+            updated_at: nowIso,
+          });
+          return [{ claim_outcome: 'claimed', event_status: 'processing', claim_attempts: 1, lock_updated_at: nowIso }];
+        }
+        if (existing.status === 'processed' || existing.status === 'ignored') {
+          return [{ claim_outcome: 'already_processed', event_status: existing.status, claim_attempts: existing.attempts, lock_updated_at: existing.updated_at }];
+        }
+        if (existing.status === 'failed') {
+          existing.attempts += 1;
+          existing.status = 'processing';
+          existing.error_message = null;
+          existing.updated_at = nowIso;
+          return [{ claim_outcome: 'reclaimed_failed', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: nowIso }];
+        }
+        if (existing.status === 'processing') {
+          const cutoffMs = Date.now() - staleSecs * 1000;
+          if (new Date(existing.updated_at).getTime() < cutoffMs) {
+            existing.attempts += 1;
+            existing.status = 'processing';
+            existing.error_message = null;
+            existing.updated_at = nowIso;
+            return [{ claim_outcome: 'reclaimed_stale', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: nowIso }];
+          }
+          return [{ claim_outcome: 'in_progress', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: existing.updated_at }];
+        }
+        return [{ claim_outcome: 'in_progress', event_status: existing.status, claim_attempts: existing.attempts, lock_updated_at: existing.updated_at }];
+      });
+    }
+
     if (fn === 'claim_webhook_event') {
       const existing = state.webhook_events.get(params.p_event_id);
-      const nowIso = new Date().toISOString();
       if (!existing) {
         state.webhook_events.set(params.p_event_id, {
           event_id: params.p_event_id,
@@ -228,6 +315,216 @@ function createMockSupabase(seed = {}) {
       return null;
     }
 
+    if (fn === 'apply_subscription_state') {
+      return runInTransaction(() => {
+        const subId = params.p_subscription_id;
+        const custId = params.p_customer_id;
+        const status = (params.p_status || 'active').toLowerCase();
+        const sub = state.subscriptions.get(subId) || null;
+        const cust = state.billing_customers.get(custId) || null;
+        const ent = [...state.entitlements.values()].find(e => e.source_type === 'subscription' && e.source_id === subId) || null;
+        const candidateUserId = params.p_user_id && authUserExists(params.p_user_id) ? params.p_user_id : null;
+        const effectiveUserId = sub?.user_id || cust?.user_id || candidateUserId || null;
+
+        if (!cust && effectiveUserId) {
+          state.billing_customers.set(custId, { paddle_customer_id: custId, user_id: effectiveUserId, email: params.p_customer_email || null });
+        }
+
+        if (sub && params.p_event_occurred_at && sub.last_event_occurred_at) {
+          const inMs = new Date(params.p_event_occurred_at).getTime();
+          const stMs = new Date(sub.last_event_occurred_at).getTime();
+          if (inMs < stMs) {
+            return [{ applied: false, outcome: 'stale_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+          }
+          if (inMs === stMs && sub.status === 'canceled' && status !== 'canceled') {
+            return [{ applied: false, outcome: 'stale_terminal_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+          }
+          if (inMs === stMs && sub.status === 'active' && status === 'trialing') {
+            return [{ applied: false, outcome: 'stale_downgrade_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+          }
+        }
+
+        const schedAction = (params.p_scheduled_change?.action || '').toLowerCase();
+        const isCanceledOrPaused = status === 'canceled' || status === 'paused';
+        const periodStart = isCanceledOrPaused ? params.p_current_period_start : (params.p_current_period_start || sub?.current_period_start || null);
+        const periodEnd = isCanceledOrPaused ? params.p_current_period_end : (params.p_current_period_end || sub?.current_period_end || null);
+
+        state.subscriptions.set(subId, {
+          id: subId,
+          user_id: effectiveUserId,
+          customer_id: custId,
+          status,
+          plan_tier: 'pro',
+          billing_cycle: params.p_billing_cycle || sub?.billing_cycle || 'monthly',
+          price_id: params.p_price_id || sub?.price_id,
+          product_id: params.p_product_id || sub?.product_id,
+          current_period_start: periodStart,
+          current_period_end: periodEnd,
+          cancel_at_period_end: status === 'canceled' ? Boolean(params.p_cancel_at_period_end) : (schedAction === 'cancel' || Boolean(params.p_cancel_at_period_end)),
+          canceled_at: status === 'canceled' ? (params.p_canceled_at || params.p_event_occurred_at || nowIso) : (params.p_canceled_at ?? sub?.canceled_at ?? null),
+          paused_at: status === 'paused' ? (params.p_paused_at || params.p_event_occurred_at || nowIso) : (status === 'active' ? null : (sub?.paused_at ?? null)),
+          scheduled_change: params.p_scheduled_change ?? null,
+          last_event_occurred_at: params.p_event_occurred_at ?? sub?.last_event_occurred_at ?? null,
+          last_paddle_updated_at: params.p_paddle_updated_at ?? sub?.last_paddle_updated_at ?? null,
+          management_urls: params.p_management_urls || sub?.management_urls || null,
+          created_at: sub?.created_at || nowIso,
+          updated_at: nowIso,
+        });
+
+        let entStatus = ent?.status || null;
+        if (effectiveUserId) {
+          if (status === 'active' && params.p_grant_entitlement !== false && periodEnd && new Date(periodEnd) > new Date()) {
+            if (ent?.status === 'revoked' && !params.p_allow_reactivate_revoked) {
+              entStatus = 'revoked';
+            } else if (ent) {
+              ent.status = 'active';
+              ent.valid_until = periodEnd;
+              ent.last_verified_at = nowIso;
+              ent.updated_at = nowIso;
+              entStatus = 'active';
+            } else {
+              const id = crypto.randomUUID();
+              state.entitlements.set(id, {
+                id,
+                user_id: effectiveUserId,
+                tier: 'pro',
+                source_type: 'subscription',
+                source_id: subId,
+                status: 'active',
+                is_lifetime: false,
+                valid_from: periodStart || nowIso,
+                valid_until: periodEnd,
+                last_verified_at: nowIso,
+                created_at: nowIso,
+                updated_at: nowIso,
+              });
+              entStatus = 'active';
+            }
+          } else if (status === 'paused' || status === 'canceled') {
+            if (ent && ent.status === 'active') {
+              ent.status = ent.valid_until && new Date(ent.valid_until) <= new Date() ? 'expired' : 'revoked';
+              entStatus = ent.status;
+            }
+          }
+        }
+
+        return [{ applied: true, outcome: 'applied', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: status, entitlement_status: entStatus, orphaned: effectiveUserId === null }];
+      });
+    }
+
+    if (fn === 'apply_purchase_and_adjustment') {
+      return runInTransaction(() => {
+        const txnId = params.p_transaction_id;
+        let purchase = state.purchases.get(txnId) || null;
+        const subId = params.p_subscription_id || purchase?.subscription_id || null;
+        const sub = subId ? state.subscriptions.get(subId) : null;
+        const custId = params.p_customer_id || purchase?.customer_id || sub?.customer_id || null;
+        const cust = custId ? state.billing_customers.get(custId) : null;
+        const effectiveUserId = purchase?.user_id || sub?.user_id || cust?.user_id || (params.p_user_id && authUserExists(params.p_user_id) ? params.p_user_id : null);
+
+        if (purchase) {
+          let nextStatus = params.p_purchase_status || purchase.status;
+          if (!params.p_adjustment_id && ['refunded', 'disputed'].includes(purchase.status) && ['completed', 'paid', 'payment_failed'].includes(nextStatus)) {
+            nextStatus = purchase.status;
+          }
+          purchase.user_id = purchase.user_id || effectiveUserId;
+          purchase.customer_email = params.p_customer_email || purchase.customer_email;
+          purchase.status = nextStatus;
+          purchase.updated_at = nowIso;
+        } else if (params.p_price_id && params.p_product_id && custId) {
+          if (subId && !sub) {
+            throw Object.assign(new Error(`Parent subscription ${subId} must exist before inserting purchase ${txnId}`), { status: 409 });
+          }
+          purchase = {
+            id: txnId,
+            user_id: effectiveUserId,
+            customer_id: custId,
+            customer_email: params.p_customer_email || null,
+            subscription_id: subId,
+            amount_cents: params.p_amount_cents ?? 0,
+            currency: params.p_currency || 'USD',
+            status: params.p_purchase_status || 'completed',
+            product_id: params.p_product_id,
+            price_id: params.p_price_id,
+            is_lifetime: Boolean(params.p_is_lifetime),
+            invoice_number: params.p_invoice_number || null,
+            receipt_url: params.p_receipt_url || null,
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+          state.purchases.set(txnId, purchase);
+        }
+
+        if (params.p_adjustment_id) {
+          state.adjustments.set(params.p_adjustment_id, {
+            id: params.p_adjustment_id,
+            transaction_id: txnId,
+            purchase_id: purchase ? txnId : null,
+            subscription_id: subId,
+            customer_id: custId,
+            user_id: effectiveUserId,
+            action: params.p_adjustment_action,
+            status: params.p_adjustment_status,
+            adjustment_type: params.p_adjustment_type || 'unknown',
+            occurred_at: params.p_event_occurred_at || nowIso,
+            raw_items: params.p_adjustment_items || [],
+          });
+        }
+
+        if (effectiveUserId) {
+          if (params.p_entitlement_effect === 'grant_lifetime' && (!purchase || purchase.status === 'completed')) {
+            const existingLife = [...state.entitlements.values()].find(e => e.source_type === 'lifetime' && e.source_id === txnId);
+            if (!existingLife) {
+              const id = crypto.randomUUID();
+              state.entitlements.set(id, {
+                id,
+                user_id: effectiveUserId,
+                tier: 'pro',
+                source_type: 'lifetime',
+                source_id: txnId,
+                status: 'active',
+                is_lifetime: true,
+                valid_from: nowIso,
+                valid_until: null,
+                last_verified_at: nowIso,
+                created_at: nowIso,
+                updated_at: nowIso,
+              });
+            }
+          } else if (params.p_entitlement_effect === 'revoke') {
+            for (const ent of state.entitlements.values()) {
+              if ((ent.source_type === 'lifetime' && ent.source_id === txnId) ||
+                  (params.p_revoke_subscription_entitlement && ent.source_type === 'subscription' && ent.source_id === subId)) {
+                if (ent.status === 'active') ent.status = 'revoked';
+              }
+            }
+          } else if (params.p_entitlement_effect === 'restore_from_reversal') {
+            for (const ent of state.entitlements.values()) {
+              if ((ent.source_type === 'lifetime' && ent.source_id === txnId && ent.status === 'revoked') ||
+                  (ent.source_type === 'subscription' && ent.source_id === subId && ent.status === 'revoked' && sub?.status === 'active')) {
+                ent.status = 'active';
+              }
+            }
+          }
+        }
+
+        return [{
+          applied: true,
+          outcome: 'applied',
+          transaction_id: txnId,
+          adjustment_id: params.p_adjustment_id || null,
+          resolved_user_id: effectiveUserId,
+          purchase_status: purchase?.status || null,
+          adjustment_status: params.p_adjustment_status || null,
+          entitlement_status: null,
+        }];
+      });
+    }
+
+    if (fn === 'check_sync_cooldown') {
+      return [{ allowed: true, run_full_paddle_sync: true, retry_after_seconds: 0, reason: 'ok' }];
+    }
+
     if (fn === 'ensure_profile') {
       const uid = params.p_user_id;
       if (state.profiles.has(uid)) return state.profiles.get(uid);
@@ -249,7 +546,7 @@ function createMockSupabase(seed = {}) {
       const life = ents.find(e => e.is_lifetime);
       if (life) return [life];
       const sub = ents
-        .filter(e => !e.is_lifetime && (!e.valid_until || new Date(e.valid_until) > now))
+        .filter(e => !e.is_lifetime && e.valid_until && new Date(e.valid_until) > now)
         .sort((a, b) => new Date(b.valid_until || 0) - new Date(a.valid_until || 0))[0];
       if (sub) return [sub];
       return [{ tier: 'free', is_lifetime: false, valid_until: null, status: 'active', source_type: 'default', source_id: null }];
@@ -461,7 +758,7 @@ describe('1. Webhook Fulfillment, Retries & Concurrency', () => {
   test('Retry after database failure marks event failed and succeeds on next delivery', async () => {
     const db = createMockSupabase();
     db.state.failNext = (table, method) => {
-      if (table === 'subscriptions' && method === 'POST') {
+      if (table === 'rpc:apply_subscription_state' && method === 'POST') {
         return Object.assign(new Error('HTTP 403 permission denied'), { status: 403 });
       }
       return null;
@@ -528,15 +825,24 @@ describe('1. Webhook Fulfillment, Retries & Concurrency', () => {
     await webhookModule.processEvent(cancelNow, cancelNow.event_id, cancelNow.occurred_at, { db });
     assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
 
-    // Full refund revokes purchase and subscription entitlement
+    // Full approved refund via Paddle Billing adjustment.created revokes purchase and subscription entitlement
     const db2 = createMockSupabase();
     await webhookModule.processEvent(makeSubEvent('subscription.activated', { event_id: 'evt_a2' }), 'evt_a2', OCCURRED_SUB, { db: db2 });
     await webhookModule.processEvent(makeTxnEvent({ event_id: 'evt_t2' }), 'evt_t2', OCCURRED_TXN, { db: db2, paddle: { getSubscription: async () => makeSubEvent('subscription.activated').data } });
     const refundEvt = {
       event_id: 'evt_refund',
-      event_type: 'transaction.refunded',
+      event_type: 'adjustment.created',
       occurred_at: new Date().toISOString(),
-      data: { id: TXN_ID },
+      data: {
+        id: 'adj_refund_1',
+        transaction_id: TXN_ID,
+        subscription_id: SUB_ID,
+        customer_id: CTM_ID,
+        action: 'refund',
+        status: 'approved',
+        type: 'full',
+        items: [{ id: 'adjitm_1', item_id: 'txnitm_1', type: 'full' }],
+      },
     };
     await webhookModule.processEvent(refundEvt, refundEvt.event_id, refundEvt.occurred_at, { db: db2 });
     assert.equal(db2.state.purchases.get(TXN_ID).status, 'refunded');

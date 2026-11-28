@@ -322,8 +322,133 @@
 
                 const account = syncData.account || null;
                 const entStatus = account?.entitlement?.status || 'active';
+                const tv = syncData.transaction_verification || null;
+                const retryHandler = () => { _pollAttempts = 0; runVerification(); };
 
-                if (syncData.tier === 'pro') {
+                // When ?txn= / ?_ptxn= is present, NEVER treat URL param as proof of payment.
+                // Verify the actual server-side Paddle transaction status first.
+                if (txnHint && tv) {
+                    const tvStatus = String(tv.status || '').toLowerCase();
+
+                    if (tvStatus === 'paid') {
+                        if (_pollAttempts < MAX_AUTO_POLLS) {
+                            _pollAttempts += 1;
+                            showPending(
+                                'Payment has been collected and Paddle is finalizing transaction processing. Your Pro access will unlock automatically once Paddle marks it completed.',
+                                true
+                            );
+                            recheckBtn.onclick = retryHandler;
+                            setTimeout(runVerification, 3000);
+                            return;
+                        }
+                        showPending(
+                            'Payment was collected and is awaiting final completion from Paddle. Click Recheck Status or visit your Account page shortly.',
+                            false
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+
+                    if (tvStatus === 'draft' || tvStatus === 'ready' || tvStatus === 'billed') {
+                        showError(
+                            `This checkout transaction is still in "${tvStatus}" status and payment has not completed. No Pro access has been activated.`,
+                            {
+                                title: 'Checkout Not Completed',
+                                statusText: `Transaction status: ${tvStatus}`,
+                                retryLabel: 'Recheck Status',
+                            }
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+
+                    if (tvStatus === 'canceled') {
+                        showError(
+                            'This checkout transaction was canceled. No charge was completed and no Pro access was activated.',
+                            {
+                                title: 'Checkout Canceled',
+                                statusText: 'Transaction status: canceled',
+                                retryLabel: 'Recheck Status',
+                            }
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+
+                    if (tvStatus === 'past_due') {
+                        showError(
+                            'Payment for this transaction failed or is past due. Please update your payment method or try checkout again.',
+                            {
+                                title: 'Payment Past Due',
+                                statusText: 'Transaction status: past due',
+                                retryLabel: 'Recheck Status',
+                            }
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+
+                    if (tvStatus === 'refunded' || tvStatus === 'disputed') {
+                        showError(
+                            `This transaction has status "${tvStatus}" and does not grant active Pro access.`,
+                            {
+                                title: 'Payment Requires Attention',
+                                statusText: `Transaction status: ${tvStatus}`,
+                                retryLabel: 'Recheck Status',
+                            }
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+
+                    if (tvStatus === 'not_found' || tvStatus === 'invalid' || tvStatus === 'unauthorized' || tvStatus === 'unrecognized_product') {
+                        showError(
+                            'We could not verify a matching completed ValVoice transaction for this reference. Please check your Account page or contact support if you completed payment.',
+                            {
+                                title: 'Transaction Could Not Be Verified',
+                                statusText: `Verification status: ${tvStatus.replace(/_/g, ' ')}`,
+                                retryLabel: 'Recheck Status',
+                            }
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+
+                    if (tvStatus === 'lookup_failed') {
+                        showError(
+                            'Unable to reach Paddle verification servers right now. Click Retry Verification in a moment.',
+                            {
+                                title: 'Verification Temporarily Unavailable',
+                                statusText: 'Paddle verification error',
+                                retryLabel: 'Retry Verification',
+                            }
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+
+                    if (tvStatus === 'completed') {
+                        if (syncData.tier === 'pro') {
+                            showSuccess(syncData.tier, account);
+                            return;
+                        }
+                        if (_pollAttempts < MAX_AUTO_POLLS) {
+                            _pollAttempts += 1;
+                            showPending(null, true);
+                            recheckBtn.onclick = retryHandler;
+                            setTimeout(runVerification, 3000);
+                            return;
+                        }
+                        showPending(
+                            'Your payment is completed and entitlement synchronization is taking slightly longer than usual. Click Recheck Status or visit your Account page.',
+                            false
+                        );
+                        recheckBtn.onclick = retryHandler;
+                        return;
+                    }
+                }
+
+                if (!txnHint && syncData.tier === 'pro') {
                     showSuccess(syncData.tier, account);
                     return;
                 }
@@ -337,16 +462,16 @@
                             retryLabel: 'Recheck Status',
                         }
                     );
-                    recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                    recheckBtn.onclick = retryHandler;
                     return;
                 }
 
-                // Only show pending synchronization when a payment hint exists or server reports sync_pending
-                const isAwaitingSync = Boolean(txnHint || account?.sync_state === 'sync_pending');
+                // Only show pending synchronization when server reports sync_pending (never from unverified URL hint alone)
+                const isAwaitingSync = Boolean(account?.sync_state === 'sync_pending');
                 if (isAwaitingSync && _pollAttempts < MAX_AUTO_POLLS) {
                     _pollAttempts += 1;
                     showPending(null, true);
-                    recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                    recheckBtn.onclick = retryHandler;
                     setTimeout(runVerification, 3000);
                     return;
                 }
@@ -356,7 +481,7 @@
                         'Your payment has been noted, and webhook synchronization is taking slightly longer than usual. Click Recheck Status or visit your Account page.',
                         false
                     );
-                    recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                    recheckBtn.onclick = retryHandler;
                     return;
                 }
 
@@ -369,7 +494,7 @@
                         retryLabel: 'Recheck Status',
                     }
                 );
-                recheckBtn.onclick = () => { _pollAttempts = 0; runVerification(); };
+                recheckBtn.onclick = retryHandler;
             } catch (err) {
                 console.error('[Success] Verification error:', err.message);
                 showError(

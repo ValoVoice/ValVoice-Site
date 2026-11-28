@@ -1,16 +1,18 @@
 /**
  * POST /api/webhooks/paddle
  *
- * Receives and processes Paddle Sandbox webhook events durably.
+ * Receives and processes Paddle Sandbox webhook events durably and atomically.
  *
  * Security & Reliability Architecture:
- *   1. HMAC-SHA256 signature verification using raw body (never parsed body).
- *   2. Timing-safe comparison (crypto.timingSafeEqual).
- *   3. 300-second timestamp tolerance (serverless cold-start safe).
- *   4. Synchronous durable processing BEFORE HTTP 200 response so serverless
- *      containers never freeze mid-flight, and failures return 500 for Paddle retry.
- *   5. Atomic idempotency via public.claim_webhook_event() DB function, plus
- *      stale 'processing' lock recovery (>35s) and 503 on in-flight concurrency.
+ *   1. Raw body byte preservation + multi-h1 & secret-rotation HMAC-SHA256 verification.
+ *   2. Constant-time comparison (crypto.timingSafeEqual) + 300s replay protection.
+ *   3. Atomic claim/reclaim via public.reclaim_or_claim_webhook_event() DB RPC:
+ *        - 'already_processed' -> HTTP 200 skipped_duplicate
+ *        - 'in_progress'       -> HTTP 503 EVENT_IN_PROGRESS (Paddle retries)
+ *        - 'claimed' / 'reclaimed_failed' / 'reclaimed_stale' -> execute handler
+ *   4. Atomic transactional mutations via public.apply_subscription_state() and
+ *      public.apply_purchase_and_adjustment() DB RPCs.
+ *   5. Price/product allowlist verification on all subscriptions and transactions.
  */
 
 'use strict';
@@ -20,27 +22,28 @@ const defaultDb = require('../../lib/supabase');
 const defaultPaddle = require('../../lib/paddle');
 const {
   verifyPaddleWebhook,
-  extractCustomUserId,
-  extractBillingEmail,
-  isStaleEvent,
   evaluateAdjustment,
+  extractBillingEmail,
 } = require('../../lib/webhook');
 const {
   ENTITLEMENT_GRANTING_STATUSES,
-  detectBillingCycle,
-  extractPriceAndProduct,
+  normalizeUuid,
+  validatePaddleItems,
+  recordRejectedBillingEvent,
   resolveUserId,
-  upsertSubscriptionEntitlement,
-  upsertSubscriptionRecord,
-  upsertPurchaseRecord,
-  revokeEntitlementBySource,
+  applySubscriptionStateRpc,
+  applyPurchaseAndAdjustmentRpc,
+  summarizeTransactionAdjustments,
+  shouldRevokeSubscriptionForTransaction,
+  extractAdjustmentFields,
+  persistTransactionViaRpc,
 } = require('../../lib/entitlements');
-const { readRawBody, json, withErrorHandling } = require('../../lib/http');
+const { readRawBodyBuffer, json, withErrorHandling } = require('../../lib/http');
 
 validateEnv();
 
 /** Processing lock older than 35s (exceeds Vercel 30s maxDuration) is safely reclaimable. */
-const STALE_PROCESSING_MS = 35_000;
+const STALE_PROCESSING_SECONDS = 35;
 
 async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -48,9 +51,9 @@ async function handler(req, res) {
     return json(res, 405, { error: 'Method not allowed' });
   }
 
-  const rawBody = await readRawBody(req, 2_097_152);
+  const rawBodyBuf = await readRawBodyBuffer(req, 2_097_152);
   const { event, eventId, occurredAt } = verifyPaddleWebhook(
-    rawBody,
+    rawBodyBuf,
     req.headers['paddle-signature']
   );
 
@@ -66,101 +69,72 @@ async function handler(req, res) {
 module.exports = withErrorHandling(handler);
 
 /**
- * Durable, retry-safe event processor.
+ * Durable, retry-safe event processor backed by Phase 1 atomic RPCs.
  * Supports dependency injection for deterministic unit/integration testing.
  */
 async function processEvent(event, eventId, occurredAt, deps = {}) {
   const db = deps.db || defaultDb;
   const paddle = deps.paddle || defaultPaddle;
   const nowMs = typeof deps.nowMs === 'number' ? deps.nowMs : Date.now();
-  const staleMs = typeof deps.staleProcessingMs === 'number' ? deps.staleProcessingMs : STALE_PROCESSING_MS;
+  const staleSeconds = typeof deps.staleProcessingSeconds === 'number'
+    ? deps.staleProcessingSeconds
+    : (typeof deps.staleProcessingMs === 'number'
+      ? Math.max(1, Math.round(deps.staleProcessingMs / 1000))
+      : STALE_PROCESSING_SECONDS);
   const eventType = event.event_type;
 
-  // 1. Atomic idempotency claim — returns 'processing' or null
-  let claimStatus = await db.rpc('claim_webhook_event', {
+  const claimRows = await db.rpc('reclaim_or_claim_webhook_event', {
     p_event_id: eventId,
     p_event_type: eventType,
     p_payload: event,
     p_occurred_at: occurredAt,
+    p_stale_after_seconds: staleSeconds,
   });
+  const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
 
-  if (!claimStatus) {
-    // Inspect existing row: distinguish genuinely completed duplicates from
-    // active in-flight executions or crashed/stale 'processing' locks.
-    const existingRows = await db.query(
-      'webhook_events',
-      'GET',
-      `event_id=eq.${encodeURIComponent(eventId)}&select=event_id,status,attempts,updated_at`
-    );
-    const existing = existingRows?.[0];
-
-    if (!existing) {
-      throw Object.assign(new Error(`Webhook event ${eventId} claim failed without record`), { status: 500 });
-    }
-
-    if (existing.status === 'processed' || existing.status === 'ignored') {
-      console.log(`[Webhook] Skipping already-${existing.status} event ${eventId} (type=${eventType})`);
-      return { status: 'skipped_duplicate' };
-    }
-
-    if (existing.status === 'processing') {
-      const updatedMs = existing.updated_at ? new Date(existing.updated_at).getTime() : 0;
-      const lockAgeMs = nowMs - updatedMs;
-
-      if (lockAgeMs <= staleMs) {
-        // Another worker is currently executing this event; return 503 so Paddle retries
-        // instead of marking an unfinished/potentially failing delivery as Delivered.
-        throw Object.assign(
-          new Error(`Webhook event ${eventId} is currently processing (${lockAgeMs}ms old)`),
-          { status: 503, code: 'EVENT_IN_PROGRESS' }
-        );
-      }
-
-      // Stale lock recovery (e.g., previous invocation crashed or failed to patch status='failed')
-      const staleCutoffIso = new Date(nowMs - staleMs).toISOString();
-      const reclaimed = await db.query(
-        'webhook_events',
-        'PATCH',
-        `event_id=eq.${encodeURIComponent(eventId)}&status=eq.processing&updated_at=lt.${encodeURIComponent(staleCutoffIso)}`,
-        {
-          status: 'processing',
-          attempts: (existing.attempts || 1) + 1,
-          error_message: null,
-          updated_at: new Date(nowMs).toISOString(),
-        },
-        'return=representation'
-      );
-
-      if (!reclaimed || reclaimed.length === 0) {
-        throw Object.assign(
-          new Error(`Webhook event ${eventId} stale reclaim contested`),
-          { status: 503, code: 'EVENT_IN_PROGRESS' }
-        );
-      }
-
-      console.warn(`[Webhook] Reclaimed stale 'processing' event ${eventId} (age=${lockAgeMs}ms)`);
-      claimStatus = 'processing';
-    }
+  if (!claim || !claim.claim_outcome) {
+    throw Object.assign(new Error(`Webhook event ${eventId} claim returned empty result`), { status: 500 });
   }
 
-  console.log(`[Webhook] Processing event ${eventId} (type=${eventType})`);
+  if (claim.claim_outcome === 'already_processed') {
+    console.log(`[Webhook] Skipping already-${claim.event_status || 'processed'} event ${eventId} (type=${eventType})`);
+    return { status: 'skipped_duplicate' };
+  }
+
+  if (claim.claim_outcome === 'in_progress') {
+    throw Object.assign(
+      new Error(`Webhook event ${eventId} is currently processing`),
+      { status: 503, code: 'EVENT_IN_PROGRESS' }
+    );
+  }
+
+  if (!['claimed', 'reclaimed_failed', 'reclaimed_stale'].includes(claim.claim_outcome)) {
+    throw Object.assign(new Error(`Unexpected claim outcome: ${claim.claim_outcome}`), { status: 500 });
+  }
+
+  const claimAttempts = claim.claim_attempts;
+  const attemptFilter = claimAttempts
+    ? `event_id=eq.${encodeURIComponent(eventId)}&status=eq.processing&attempts=eq.${encodeURIComponent(String(claimAttempts))}`
+    : `event_id=eq.${encodeURIComponent(eventId)}&status=eq.processing`;
+
+  console.log(`[Webhook] Processing event ${eventId} (type=${eventType}, outcome=${claim.claim_outcome}, attempt=${claimAttempts})`);
 
   try {
-    const result = await dispatchEvent(event, eventType, occurredAt, { db, paddle });
+    const result = await dispatchEvent(event, eventType, occurredAt, { db, paddle, nowMs });
     const finalStatus = result?.ignored ? 'ignored' : 'processed';
 
-    await db.query('webhook_events', 'PATCH', `event_id=eq.${encodeURIComponent(eventId)}`, {
+    await db.query('webhook_events', 'PATCH', attemptFilter, {
       status: finalStatus,
-      error_message: null,
+      error_message: result?.diagnostic ? String(result.diagnostic).substring(0, 500) : null,
       processed_at: finalStatus === 'processed' ? new Date(nowMs).toISOString() : null,
     });
 
     console.log(`[Webhook] Event ${eventId} completed with status=${finalStatus}`);
-    return { status: finalStatus };
+    return { status: finalStatus, ...(result?.diagnostic ? { diagnostic: result.diagnostic } : {}) };
   } catch (err) {
     console.error(`[Webhook] Event processing failed for ${eventId}:`, err.message);
     try {
-      await db.query('webhook_events', 'PATCH', `event_id=eq.${encodeURIComponent(eventId)}`, {
+      await db.query('webhook_events', 'PATCH', attemptFilter, {
         status: 'failed',
         error_message: String(err.message || 'Unknown error').substring(0, 500),
       });
@@ -172,387 +146,466 @@ async function processEvent(event, eventId, occurredAt, deps = {}) {
 }
 
 /**
- * Routes a verified Paddle event to its handler.
+ * Routes a verified Paddle Billing v1 event to its handler.
  */
 async function dispatchEvent(event, eventType, occurredAt, deps = {}) {
   switch (eventType) {
-    case 'subscription.activated':
     case 'subscription.created':
+    case 'subscription.imported':
+    case 'subscription.trialing':
+      return handleSubscriptionEvent(event, occurredAt, {
+        ...deps,
+        allowEqualTimestamp: false,
+        allowReactivateRevoked: false,
+      });
+
+    case 'subscription.activated':
+      return handleSubscriptionEvent(event, occurredAt, {
+        ...deps,
+        allowEqualTimestamp: true,
+        allowReactivateRevoked: true,
+      });
+
     case 'subscription.resumed':
-      await handleSubscriptionActivated(event, occurredAt, deps);
-      return { ignored: false };
+      return handleSubscriptionEvent(event, occurredAt, {
+        ...deps,
+        allowEqualTimestamp: true,
+        allowReactivateRevoked: true,
+        verifyResumeWithPaddle: true,
+      });
 
     case 'subscription.updated':
-      await handleSubscriptionUpdated(event, occurredAt, deps);
-      return { ignored: false };
+      return handleSubscriptionEvent(event, occurredAt, {
+        ...deps,
+        allowEqualTimestamp: true,
+        allowReactivateRevoked: 'if_paused',
+      });
 
     case 'subscription.canceled':
-      await handleSubscriptionCanceled(event, occurredAt, deps);
-      return { ignored: false };
+      return handleSubscriptionEvent(event, occurredAt, {
+        ...deps,
+        forceStatus: 'canceled',
+        allowEqualTimestamp: true,
+        allowReactivateRevoked: false,
+      });
 
     case 'subscription.past_due':
-      await handleSubscriptionPastDue(event, occurredAt, deps);
-      return { ignored: false };
+      return handleSubscriptionEvent(event, occurredAt, {
+        ...deps,
+        forceStatus: 'past_due',
+        allowEqualTimestamp: true,
+        allowReactivateRevoked: false,
+      });
 
     case 'subscription.paused':
-      await handleSubscriptionPaused(event, occurredAt, deps);
-      return { ignored: false };
+      return handleSubscriptionEvent(event, occurredAt, {
+        ...deps,
+        forceStatus: 'paused',
+        allowEqualTimestamp: true,
+        allowReactivateRevoked: false,
+      });
+
+    case 'transaction.paid':
+      return handleTransactionPaid(event, occurredAt, deps);
 
     case 'transaction.completed':
-      await handleTransactionCompleted(event, occurredAt, deps);
-      return { ignored: false };
+      return handleTransactionCompleted(event, occurredAt, deps);
 
-    case 'transaction.refunded':
+    case 'transaction.payment_failed':
+      return handleTransactionPaymentFailed(event, occurredAt, deps);
+
     case 'adjustment.created':
-      await handleRefundOrAdjustment(event, occurredAt, deps);
-      return { ignored: false };
+    case 'adjustment.updated':
+      return handleAdjustmentEvent(event, occurredAt, deps);
 
     default:
-      console.log(`[Webhook] Ignoring unknown event type: ${eventType}`);
+      console.log(`[Webhook] Ignoring unhandled event type: ${eventType}`);
       return { ignored: true };
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Event Handlers
+// Subscription Handlers (Atomic RPC)
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function handleSubscriptionActivated(event, occurredAt, deps = {}) {
-  const db = deps.db || defaultDb;
-  const sub = event.data;
+async function handleSubscriptionEvent(event, occurredAt, opts = {}) {
+  const db = opts.db || defaultDb;
+  const paddle = opts.paddle || defaultPaddle;
+  let sub = event.data;
   const subId = sub?.id;
   if (!subId) throw new Error(`${event.event_type}: missing subscription ID`);
+  if (!sub.customer_id) throw new Error(`${event.event_type}: missing customer_id for ${subId}`);
 
-  const paddleStatus = (sub.status || '').toLowerCase();
-  const periodEnd = sub.current_billing_period?.ends_at || sub.next_billed_at || null;
-  if (!periodEnd) throw new Error(`${event.event_type}: missing current_billing_period.ends_at`);
-
-  const existing = await db.query(
-    'subscriptions',
-    'GET',
-    `id=eq.${encodeURIComponent(subId)}&select=last_event_occurred_at,status,user_id,cancel_at_period_end`
-  );
-  const stored = existing?.[0] || null;
-  const userId = await resolveUserId(sub, { existingUserId: stored?.user_id, subscriptionId: subId }, db);
-
-  if (stored?.last_event_occurred_at) {
-    const incomingTime = new Date(occurredAt).getTime();
-    const storedTime = new Date(stored.last_event_occurred_at).getTime();
-
-    if (incomingTime < storedTime) {
-      console.log(`[Webhook] Stale ${event.event_type} for ${subId} — ignoring (event=${occurredAt}, stored=${stored.last_event_occurred_at})`);
-      return;
-    }
-
-    if (incomingTime === storedTime) {
-      const storedStatus = (stored.status || '').toLowerCase();
-      // Never downgrade an already active subscription to non-active on an equal timestamp
-      if (storedStatus === 'active' && !ENTITLEMENT_GRANTING_STATUSES.has(paddleStatus)) {
-        console.log(`[Webhook] Ignoring equal-timestamp non-active ${event.event_type} for active ${subId}`);
-        return;
-      }
-      // If both are active at the exact same timestamp (common for subscription.created +
-      // subscription.activated delivered concurrently), ensure entitlement exists idempotently.
-      if (storedStatus === 'active' && ENTITLEMENT_GRANTING_STATUSES.has(paddleStatus)) {
-        if (userId) {
-          if (!stored.user_id) {
-            await db.query('subscriptions', 'PATCH', `id=eq.${encodeURIComponent(subId)}`, { user_id: userId });
-          }
-          await upsertSubscriptionEntitlement(userId, subId, periodEnd, false, db);
-        }
-        return;
-      }
+  // For subscription.resumed, confirm authoritative Paddle state supports resuming access if API available
+  if (opts.verifyResumeWithPaddle && typeof paddle?.getSubscription === 'function') {
+    const liveSub = await paddle.getSubscription(subId);
+    if (liveSub && liveSub.id === subId) {
+      sub = {
+        ...sub,
+        ...liveSub,
+        custom_data: liveSub.custom_data || sub.custom_data,
+      };
     }
   }
 
-  await upsertSubscriptionRecord(sub, {
+  const validation = await validatePaddleItems(sub, { expectedKind: 'subscription', paddle });
+  if (!validation.valid) {
+    await recordRejectedBillingEvent({
+      entityType: 'subscription',
+      subscriptionId: subId,
+      customerId: sub.customer_id,
+      reason: validation.reason,
+      metadata: {
+        event_type: event.event_type,
+        price_id: validation.priceId,
+        product_id: validation.productId,
+      },
+    }, db);
+    console.warn(`[Webhook] Rejected ${event.event_type} for ${subId}: ${validation.reason}`);
+    return { ignored: true, diagnostic: `rejected:${validation.reason}` };
+  }
+
+  const existingRows = await db.query(
+    'subscriptions',
+    'GET',
+    `id=eq.${encodeURIComponent(subId)}&select=id,user_id,status`
+  );
+  const stored = existingRows?.[0] || null;
+  const effectiveStatus = String(opts.forceStatus || sub.status || 'active').trim().toLowerCase();
+
+  let userId = await resolveUserId(sub, { existingUserId: stored?.user_id, subscriptionId: subId }, db);
+  userId = normalizeUuid(userId);
+
+  const allowReactivate = opts.allowReactivateRevoked === 'if_paused'
+    ? (stored?.status === 'paused' && effectiveStatus === 'active')
+    : Boolean(opts.allowReactivateRevoked && effectiveStatus === 'active');
+
+  const rpcResult = await applySubscriptionStateRpc(sub, {
+    forceStatus: effectiveStatus,
     userId,
+    priceId: validation.priceId,
+    productId: validation.productId,
+    billingCycle: validation.billingCycle,
     occurredAt,
-    grantEntitlement: ENTITLEMENT_GRANTING_STATUSES.has(paddleStatus),
+    paddleUpdatedAt: sub.updated_at || null,
+    grantEntitlement: ENTITLEMENT_GRANTING_STATUSES.has(effectiveStatus),
+    allowEqualTimestamp: Boolean(opts.allowEqualTimestamp),
+    allowReactivateRevoked: allowReactivate,
   }, db);
 
-  if (userId && ENTITLEMENT_GRANTING_STATUSES.has(paddleStatus)) {
-    console.log(`[Webhook] Subscription ${subId} (${event.event_type}, status=${paddleStatus}) — entitlement active for user ${userId}`);
-  } else if (userId) {
-    console.log(`[Webhook] Subscription ${subId} (${event.event_type}, status=${paddleStatus}) — recorded without granting Pro`);
-  } else {
-    console.warn(`[Webhook] Subscription ${subId} recorded without user_id (awaiting user association)`);
+  if (rpcResult?.outcome === 'ownership_conflict') {
+    console.warn(`[Webhook] Ownership conflict blocked on ${event.event_type} for ${subId}`);
+    return { ignored: false, diagnostic: 'ownership_conflict' };
   }
+
+  return { ignored: false };
 }
 
-async function handleSubscriptionUpdated(event, occurredAt, deps = {}) {
+// ─────────────────────────────────────────────────────────────────────────────
+// Transaction Handlers (Atomic RPC)
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function handleTransactionPaid(event, occurredAt, deps = {}) {
   const db = deps.db || defaultDb;
-  const sub = event.data;
-  const subId = sub?.id;
-  if (!subId) throw new Error('subscription.updated: missing subscription ID');
+  const paddle = deps.paddle || defaultPaddle;
+  const txn = event.data;
+  if (!txn?.id) throw new Error('transaction.paid: missing transaction ID');
 
-  const existing = await db.query(
-    'subscriptions',
-    'GET',
-    `id=eq.${encodeURIComponent(subId)}&select=last_event_occurred_at,user_id,current_period_end,cancel_at_period_end`
-  );
-  const stored = existing?.[0] || null;
-
-  if (stored?.last_event_occurred_at && isStaleEvent(occurredAt, stored.last_event_occurred_at)) {
-    console.log(`[Webhook] Stale subscription.updated for ${subId} — ignoring`);
-    return;
-  }
-
-  const userId = await resolveUserId(sub, { existingUserId: stored?.user_id, subscriptionId: subId }, db);
-  const periodEnd = sub.current_billing_period?.ends_at || stored?.current_period_end || null;
-  const newStatus = (sub.status || 'active').toLowerCase();
-  const scheduledCancel = sub.scheduled_change?.action === 'cancel';
-  const cancelAtPeriodEnd = Boolean(sub.cancel_at_period_end || scheduledCancel || newStatus === 'canceled');
-
-  if (!stored) {
-    // Out-of-order subscription.updated before subscription.created
-    if (periodEnd && sub.customer_id) {
-      await upsertSubscriptionRecord(sub, {
-        userId,
-        occurredAt,
-        grantEntitlement: newStatus === 'active',
-      }, db);
-      if (newStatus === 'paused' || newStatus === 'canceled') {
-        if (userId && (newStatus === 'paused' || new Date(periodEnd) <= new Date(occurredAt))) {
-          await revokeEntitlementBySource(userId, subId, db);
-        }
-      }
-    }
-    return;
-  }
-
-  const patch = {
-    status: newStatus,
-    current_period_start: sub.current_billing_period?.starts_at || undefined,
-    current_period_end: periodEnd || undefined,
-    cancel_at_period_end: cancelAtPeriodEnd,
-    canceled_at: sub.canceled_at || (scheduledCancel ? occurredAt : null),
-    last_event_occurred_at: occurredAt,
-    management_urls: sub.management_urls || undefined,
-  };
-  if (userId && !stored.user_id) patch.user_id = userId;
-  const { priceId } = extractPriceAndProduct(sub);
-  if (priceId) {
-    patch.price_id = priceId;
-    const cycle = detectBillingCycle(sub.items?.[0]?.price || sub);
-    if (cycle !== 'one_time') patch.billing_cycle = cycle;
-  }
-
-  // Strip undefined properties
-  for (const k of Object.keys(patch)) {
-    if (patch[k] === undefined) delete patch[k];
-  }
-
-  await db.query('subscriptions', 'PATCH', `id=eq.${encodeURIComponent(subId)}`, patch);
-
-  if (newStatus === 'paused') {
-    if (userId) await revokeEntitlementBySource(userId, subId, db);
-    console.log(`[Webhook] Subscription ${subId} updated to paused — entitlement revoked`);
-  } else if (newStatus === 'canceled') {
-    const isPeriodEndRetention = Boolean(
-      (sub.cancel_at_period_end || scheduledCancel || stored.cancel_at_period_end) &&
-      periodEnd &&
-      new Date(periodEnd) > new Date(occurredAt)
-    );
-    if (userId && !isPeriodEndRetention) {
-      await revokeEntitlementBySource(userId, subId, db);
-      console.log(`[Webhook] Subscription ${subId} canceled immediately — entitlement revoked`);
-    } else if (userId && isPeriodEndRetention) {
-      await upsertSubscriptionEntitlement(userId, subId, periodEnd, false, db);
-      console.log(`[Webhook] Subscription ${subId} canceled at period end — access preserved until ${periodEnd}`);
-    }
-  } else if (userId && periodEnd && newStatus === 'active') {
-    await upsertSubscriptionEntitlement(userId, subId, periodEnd, false, db);
-  }
-}
-
-async function handleSubscriptionCanceled(event, occurredAt, deps = {}) {
-  const db = deps.db || defaultDb;
-  const sub = event.data;
-  const subId = sub?.id;
-  if (!subId) throw new Error('subscription.canceled: missing subscription ID');
-
-  const existing = await db.query(
-    'subscriptions',
-    'GET',
-    `id=eq.${encodeURIComponent(subId)}&select=last_event_occurred_at,user_id,current_period_end,cancel_at_period_end`
-  );
-  const stored = existing?.[0] || null;
-
-  if (stored?.last_event_occurred_at && isStaleEvent(occurredAt, stored.last_event_occurred_at)) {
-    console.log(`[Webhook] Stale subscription.canceled for ${subId} — ignoring`);
-    return;
-  }
-
-  const userId = await resolveUserId(sub, { existingUserId: stored?.user_id, subscriptionId: subId }, db);
-  const currentPeriodEnd = sub.current_billing_period?.ends_at || stored?.current_period_end || null;
-  const wasScheduledPeriodEnd = Boolean(
-    sub.cancel_at_period_end === true ||
-    sub.scheduled_change?.action === 'cancel' ||
-    stored?.cancel_at_period_end === true
-  );
-
-  if (stored) {
-    await db.query('subscriptions', 'PATCH', `id=eq.${encodeURIComponent(subId)}`, {
-      status: 'canceled',
-      cancel_at_period_end: wasScheduledPeriodEnd || Boolean(currentPeriodEnd && new Date(currentPeriodEnd) > new Date(occurredAt)),
-      canceled_at: sub.canceled_at || occurredAt,
-      last_event_occurred_at: occurredAt,
-      ...(userId && !stored.user_id ? { user_id: userId } : {}),
-    });
-  } else if (currentPeriodEnd && sub.customer_id) {
-    await upsertSubscriptionRecord({ ...sub, status: 'canceled' }, {
-      userId,
-      occurredAt,
-      grantEntitlement: false,
+  const validation = await validatePaddleItems(txn, { paddle });
+  if (!validation.valid) {
+    await recordRejectedBillingEvent({
+      entityType: 'purchase',
+      transactionId: txn.id,
+      subscriptionId: txn.subscription_id || null,
+      customerId: txn.customer_id || null,
+      reason: validation.reason,
+      metadata: { event_type: 'transaction.paid', price_id: validation.priceId, product_id: validation.productId },
     }, db);
+    return { ignored: true, diagnostic: `rejected:${validation.reason}` };
   }
 
-  // Immediate revocation if period already ended OR if this was an immediate cancellation
-  // (i.e. not scheduled for period end and periodEnd wasn't explicitly preserved).
-  const isPeriodEnded = !currentPeriodEnd || new Date(currentPeriodEnd) <= new Date(occurredAt);
-  const isImmediateCancel = isPeriodEnded || !wasScheduledPeriodEnd;
+  // Paid is an interim state before transaction.completed: persist purchase as 'paid'
+  // and NEVER grant Pro entitlement prematurely.
+  await persistTransactionViaRpc(txn, {
+    purchaseStatus: 'paid',
+    entitlementEffect: 'none',
+    occurredAt,
+    paddleUpdatedAt: txn.updated_at || null,
+  }, db, paddle);
 
-  if (userId && isImmediateCancel) {
-    await revokeEntitlementBySource(userId, subId, db);
-    console.log(`[Webhook] Subscription ${subId} canceled immediately — entitlement revoked for user ${userId}`);
-  } else if (userId) {
-    console.log(`[Webhook] Subscription ${subId} canceled at period end — user ${userId} retains access until ${currentPeriodEnd}`);
-  }
+  return { ignored: false };
 }
 
-async function handleSubscriptionPastDue(event, occurredAt, deps = {}) {
-  const db = deps.db || defaultDb;
-  const sub = event.data;
-  const subId = sub?.id;
-  if (!subId) throw new Error('subscription.past_due: missing subscription ID');
-
-  const existing = await db.query(
-    'subscriptions',
-    'GET',
-    `id=eq.${encodeURIComponent(subId)}&select=last_event_occurred_at,user_id`
-  );
-  const stored = existing?.[0] || null;
-  if (stored?.last_event_occurred_at && isStaleEvent(occurredAt, stored.last_event_occurred_at)) {
-    console.log(`[Webhook] Stale subscription.past_due for ${subId} — ignoring`);
-    return;
-  }
-
-  if (stored) {
-    await db.query('subscriptions', 'PATCH', `id=eq.${encodeURIComponent(subId)}`, {
-      status: 'past_due',
-      last_event_occurred_at: occurredAt,
-    });
-  } else if (sub.customer_id && sub.current_billing_period?.ends_at) {
-    const userId = await resolveUserId(sub, { subscriptionId: subId }, db);
-    await upsertSubscriptionRecord({ ...sub, status: 'past_due' }, {
-      userId,
-      occurredAt,
-      grantEntitlement: false,
-    }, db);
-  }
-  console.log(`[Webhook] Subscription ${subId} is past_due — retaining existing grace-period entitlement if any`);
-}
-
-async function handleSubscriptionPaused(event, occurredAt, deps = {}) {
-  const db = deps.db || defaultDb;
-  const sub = event.data;
-  const subId = sub?.id;
-  if (!subId) throw new Error('subscription.paused: missing subscription ID');
-
-  const existing = await db.query(
-    'subscriptions',
-    'GET',
-    `id=eq.${encodeURIComponent(subId)}&select=last_event_occurred_at,user_id`
-  );
-  const stored = existing?.[0] || null;
-  if (stored?.last_event_occurred_at && isStaleEvent(occurredAt, stored.last_event_occurred_at)) {
-    console.log(`[Webhook] Stale subscription.paused for ${subId} — ignoring`);
-    return;
-  }
-
-  const userId = await resolveUserId(sub, { existingUserId: stored?.user_id, subscriptionId: subId }, db);
-
-  if (stored) {
-    await db.query('subscriptions', 'PATCH', `id=eq.${encodeURIComponent(subId)}`, {
-      status: 'paused',
-      last_event_occurred_at: occurredAt,
-    });
-  }
-
-  if (userId) {
-    await revokeEntitlementBySource(userId, subId, db);
-    console.log(`[Webhook] Subscription ${subId} paused — entitlement revoked for user ${userId}`);
-  }
-}
-
-async function handleTransactionCompleted(event, _occurredAt, deps = {}) {
+async function handleTransactionCompleted(event, occurredAt, deps = {}) {
   const db = deps.db || defaultDb;
   const paddle = deps.paddle || defaultPaddle;
   const txn = event.data;
   if (!txn?.id) throw new Error('transaction.completed: missing transaction ID');
 
-  const { userId, isLifetime, billingEmail } = await upsertPurchaseRecord(txn, {}, db, paddle);
+  const validation = await validatePaddleItems(txn, { paddle });
+  if (!validation.valid) {
+    await recordRejectedBillingEvent({
+      entityType: 'purchase',
+      transactionId: txn.id,
+      subscriptionId: txn.subscription_id || null,
+      customerId: txn.customer_id || null,
+      reason: validation.reason,
+      metadata: { event_type: 'transaction.completed', price_id: validation.priceId, product_id: validation.productId },
+    }, db);
+    return { ignored: true, diagnostic: `rejected:${validation.reason}` };
+  }
 
-  if (userId && isLifetime) {
+  // Also check if out-of-order adjustments already arrived before transaction.completed
+  let preexistingAdjustments = [];
+  try {
+    preexistingAdjustments = await db.query(
+      'adjustments',
+      'GET',
+      `transaction_id=eq.${encodeURIComponent(txn.id)}&select=id,action,status,adjustment_type,raw_items,occurred_at,paddle_updated_at,paddle_created_at`
+    ) || [];
+  } catch {
+    preexistingAdjustments = [];
+  }
+
+  const adjSummary = summarizeTransactionAdjustments(preexistingAdjustments);
+  const purchaseStatus = adjSummary.effectivePurchaseStatus;
+  const entitlementEffect = validation.isLifetime && purchaseStatus === 'completed'
+    ? 'grant_lifetime'
+    : 'none';
+
+  const { userId, isLifetime, billingEmail } = await persistTransactionViaRpc(txn, {
+    purchaseStatus,
+    entitlementEffect,
+    occurredAt,
+    paddleUpdatedAt: txn.updated_at || null,
+  }, db, paddle);
+
+  if (userId && isLifetime && purchaseStatus === 'completed') {
     console.log(`[Webhook] Lifetime entitlement granted to user ${userId} via transaction ${txn.id}`);
   } else if (userId) {
-    console.log(`[Webhook] Purchase ${txn.id} recorded for user ${userId}`);
+    console.log(`[Webhook] Purchase ${txn.id} recorded (status=${purchaseStatus}) for user ${userId}`);
   } else {
-    console.log(`[Webhook] Transaction ${txn.id} recorded without user link (email: ${billingEmail || 'unknown'}) — awaiting claim`);
+    console.log(`[Webhook] Transaction ${txn.id} recorded without user link (email: ${billingEmail ? 'present' : 'unknown'})`);
   }
+
+  return { ignored: false };
 }
 
-async function handleRefundOrAdjustment(event, _occurredAt, deps = {}) {
+async function handleTransactionPaymentFailed(event, occurredAt, deps = {}) {
   const db = deps.db || defaultDb;
-  const data = event.data || {};
-  const eventType = event.event_type;
-  const txnId = data.transaction_id || data.id;
+  const paddle = deps.paddle || defaultPaddle;
+  const txn = event.data;
+  if (!txn?.id) throw new Error('transaction.payment_failed: missing transaction ID');
 
-  if (!txnId) {
-    console.warn(`[Webhook] ${eventType}: could not determine transaction ID`);
-    return;
+  const validation = await validatePaddleItems(txn, { paddle });
+  if (!validation.valid) {
+    await recordRejectedBillingEvent({
+      entityType: 'purchase',
+      transactionId: txn.id,
+      subscriptionId: txn.subscription_id || null,
+      customerId: txn.customer_id || null,
+      reason: validation.reason,
+      metadata: { event_type: 'transaction.payment_failed', price_id: validation.priceId, product_id: validation.productId },
+    }, db);
+    return { ignored: true, diagnostic: `rejected:${validation.reason}` };
+  }
+
+  // Record payment_failed purchase attempt without granting entitlement or extending subscription periods.
+  await persistTransactionViaRpc(txn, {
+    purchaseStatus: 'payment_failed',
+    entitlementEffect: 'none',
+    occurredAt,
+    paddleUpdatedAt: txn.updated_at || null,
+  }, db, paddle);
+
+  return { ignored: false };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Adjustment & Chargeback Handlers (Paddle Billing v1 adjustments only)
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
+  const db = deps.db || defaultDb;
+  const paddle = deps.paddle || defaultPaddle;
+  const data = event.data || {};
+  const adjId = data.id;
+  const txnId = data.transaction_id;
+
+  if (!adjId || !txnId) {
+    throw new Error(`${event.event_type}: missing adjustment id or transaction_id`);
   }
 
   const evaluation = evaluateAdjustment(event);
-  console.log(`[Webhook] Evaluated ${eventType} for txn=${txnId}: reason=${evaluation.reason}, shouldRevoke=${evaluation.shouldRevoke}, isActionable=${evaluation.isActionable}`);
+  const adjFields = extractAdjustmentFields(data);
 
-  if (!evaluation.isActionable) return;
+  const purchases = await db.query(
+    'purchases',
+    'GET',
+    `id=eq.${encodeURIComponent(txnId)}&select=id,user_id,customer_id,subscription_id,status,is_lifetime,price_id,product_id,created_at,last_event_occurred_at`
+  );
+  const existingPurchase = purchases?.[0] || null;
+  const subId = data.subscription_id || existingPurchase?.subscription_id || null;
 
-  if (evaluation.purchaseStatus) {
-    await db.query('purchases', 'PATCH', `id=eq.${encodeURIComponent(txnId)}`, {
-      status: evaluation.purchaseStatus,
-    });
-  }
+  const userId = normalizeUuid(await resolveUserId(data, {
+    existingUserId: existingPurchase?.user_id,
+    subscriptionId: subId,
+    transactionId: txnId,
+    billingEmail: extractBillingEmail(event),
+  }, db));
+
+  let purchaseStatus = null;
+  let entitlementEffect = 'none';
+  let revokeSubEntitlement = false;
 
   if (evaluation.shouldRevoke) {
-    const purchases = await db.query(
-      'purchases',
-      'GET',
-      `id=eq.${encodeURIComponent(txnId)}&select=user_id,subscription_id`
-    );
-    const subId = purchases?.[0]?.subscription_id || data.subscription_id || null;
-    const userId = await resolveUserId(data, {
-      existingUserId: purchases?.[0]?.user_id,
-      subscriptionId: subId,
-    }, db);
+    purchaseStatus = evaluation.purchaseStatus;
+    entitlementEffect = 'revoke';
 
-    if (userId) {
-      await revokeEntitlementBySource(userId, txnId, db);
-      if (subId) await revokeEntitlementBySource(userId, subId, db);
-      console.log(`[Webhook] Entitlement revoked for user ${userId} (txn=${txnId}, reason=${evaluation.reason})`);
+    if (subId) {
+      let txnForPeriodCheck = null;
+      if (!existingPurchase && typeof paddle?.getTransaction === 'function') {
+        try {
+          txnForPeriodCheck = await paddle.getTransaction(txnId, { includeAdjustments: false });
+        } catch {
+          txnForPeriodCheck = null;
+        }
+      }
+      revokeSubEntitlement = await shouldRevokeSubscriptionForTransaction(txnId, subId, txnForPeriodCheck, db);
+    }
+  } else if (evaluation.shouldCheckReversal) {
+    // Reversals MUST verify authoritative transaction + adjustment + subscription state from Paddle
+    if (!paddle || typeof paddle.getTransaction !== 'function') {
+      throw new Error(`${event.event_type}: Paddle getTransaction is required to verify reversal state`);
+    }
+
+    const liveTxn = await paddle.getTransaction(txnId, { includeAdjustments: true });
+    const txnValidation = await validatePaddleItems(liveTxn, { paddle });
+    if (!txnValidation.valid) {
+      await recordRejectedBillingEvent({
+        entityType: 'purchase',
+        transactionId: txnId,
+        subscriptionId: subId,
+        customerId: data.customer_id || liveTxn.customer_id || null,
+        reason: txnValidation.reason,
+        metadata: { event_type: event.event_type, adjustment_id: adjId },
+      }, db);
+      return { ignored: true, diagnostic: `rejected:${txnValidation.reason}` };
+    }
+
+    // Gather authoritative adjustments from Paddle (plus fallback to listAdjustments if not embedded)
+    let authoritativeAdjs = Array.isArray(liveTxn.adjustments) ? [...liveTxn.adjustments] : null;
+    if (!authoritativeAdjs && typeof paddle.listAdjustments === 'function') {
+      authoritativeAdjs = await paddle.listAdjustments({ transactionId: txnId });
+    }
+    const dbAdjs = (await db.query(
+      'adjustments',
+      'GET',
+      `transaction_id=eq.${encodeURIComponent(txnId)}&select=id,action,status,adjustment_type,raw_items,occurred_at,paddle_updated_at,paddle_created_at`
+    )) || [];
+
+    // Merge authoritative adjustments with DB rows & incoming webhook payload (Paddle live wins by id)
+    const mergedById = new Map();
+    for (const row of dbAdjs) mergedById.set(row.id, row);
+    for (const row of (authoritativeAdjs || [])) {
+      if (row?.id) mergedById.set(row.id, row);
+    }
+    // Ensure incoming webhook state is represented if newer or absent in live response
+    const existingLive = mergedById.get(adjId);
+    const liveTs = existingLive?.updated_at ? new Date(existingLive.updated_at).getTime() : 0;
+    const incomingTs = data.updated_at ? new Date(data.updated_at).getTime() : new Date(occurredAt).getTime();
+    if (!existingLive || incomingTs >= liveTs) {
+      mergedById.set(adjId, data);
+    }
+
+    const summary = summarizeTransactionAdjustments([...mergedById.values()]);
+    const liveTxnStatus = String(liveTxn.status || '').toLowerCase();
+
+    if (liveTxnStatus !== 'completed') {
+      purchaseStatus = liveTxnStatus || null;
+      entitlementEffect = 'none';
+    } else if (summary.effectivePurchaseStatus !== 'completed') {
+      // Another active chargeback or full refund still exists on this transaction
+      purchaseStatus = summary.effectivePurchaseStatus;
+      entitlementEffect = 'none';
+    } else {
+      purchaseStatus = 'completed';
+      const resolvedSubId = liveTxn.subscription_id || subId;
+
+      if (resolvedSubId) {
+        if (typeof paddle.getSubscription !== 'function') {
+          throw new Error(`${event.event_type}: Paddle getSubscription is required to verify subscription reversal eligibility`);
+        }
+        const liveSub = await paddle.getSubscription(resolvedSubId);
+        const subValidation = await validatePaddleItems(liveSub, { expectedKind: 'subscription', paddle });
+        if (!subValidation.valid) {
+          entitlementEffect = 'none';
+        } else {
+          // Sync authoritative subscription state first (without reactivating revoked entitlement directly)
+          await applySubscriptionStateRpc(liveSub, {
+            userId,
+            priceId: subValidation.priceId,
+            productId: subValidation.productId,
+            billingCycle: subValidation.billingCycle,
+            occurredAt: null,
+            paddleUpdatedAt: liveSub.updated_at || null,
+            grantEntitlement: false,
+            allowReactivateRevoked: false,
+          }, db);
+
+          const liveSubStatus = String(liveSub.status || '').toLowerCase();
+          const livePeriodEnd = liveSub.current_billing_period?.ends_at || null;
+          const isSubCurrentlyValid = liveSubStatus === 'active' && livePeriodEnd && new Date(livePeriodEnd).getTime() > depsNow(deps);
+
+          entitlementEffect = isSubCurrentlyValid ? 'restore_from_reversal' : 'none';
+        }
+      } else {
+        // Lifetime / one-time completed transaction with no remaining revoking adjustments
+        entitlementEffect = txnValidation.isLifetime ? 'restore_from_reversal' : 'none';
+      }
     }
   }
+
+  console.log(
+    `[Webhook] Adjustment ${adjId} (${event.event_type}) txn=${txnId} reason=${evaluation.reason} effect=${entitlementEffect}`
+  );
+
+  await applyPurchaseAndAdjustmentRpc({
+    transactionId: txnId,
+    customerId: data.customer_id || existingPurchase?.customer_id || null,
+    userId,
+    subscriptionId: subId,
+    purchaseStatus,
+    occurredAt,
+    paddleUpdatedAt: data.updated_at || null,
+    adjustmentId: adjId,
+    adjustmentAction: evaluation.action,
+    adjustmentStatus: evaluation.status,
+    adjustmentType: evaluation.adjustmentType,
+    adjustmentReason: adjFields.adjustmentReason,
+    adjustmentAmountCents: adjFields.adjustmentAmountCents,
+    adjustmentCurrency: adjFields.adjustmentCurrency,
+    adjustmentItems: adjFields.adjustmentItems,
+    adjustmentTotals: adjFields.adjustmentTotals,
+    adjustmentCreatedAt: adjFields.adjustmentCreatedAt,
+    adjustmentUpdatedAt: adjFields.adjustmentUpdatedAt,
+    entitlementEffect,
+    revokeSubscriptionEntitlement: revokeSubEntitlement,
+  }, db);
+
+  return { ignored: false };
+}
+
+function depsNow(deps) {
+  return typeof deps?.nowMs === 'number' ? deps.nowMs : Date.now();
 }
 
 module.exports.processEvent = processEvent;
 module.exports.dispatchEvent = dispatchEvent;
-module.exports.handleSubscriptionActivated = handleSubscriptionActivated;
-module.exports.handleSubscriptionUpdated = handleSubscriptionUpdated;
-module.exports.handleSubscriptionCanceled = handleSubscriptionCanceled;
-module.exports.handleSubscriptionPastDue = handleSubscriptionPastDue;
-module.exports.handleSubscriptionPaused = handleSubscriptionPaused;
+module.exports.handleSubscriptionEvent = handleSubscriptionEvent;
+module.exports.handleTransactionPaid = handleTransactionPaid;
 module.exports.handleTransactionCompleted = handleTransactionCompleted;
-module.exports.handleRefundOrAdjustment = handleRefundOrAdjustment;
-module.exports.detectBillingCycle = detectBillingCycle;
-module.exports.STALE_PROCESSING_MS = STALE_PROCESSING_MS;
+module.exports.handleTransactionPaymentFailed = handleTransactionPaymentFailed;
+module.exports.handleAdjustmentEvent = handleAdjustmentEvent;
+module.exports.STALE_PROCESSING_SECONDS = STALE_PROCESSING_SECONDS;
+module.exports.STALE_PROCESSING_MS = STALE_PROCESSING_SECONDS * 1000;

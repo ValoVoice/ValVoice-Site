@@ -2,43 +2,165 @@
  * POST /api/checkout/create
  *
  * Creates a Paddle Sandbox checkout transaction for an authenticated user.
- * The user's Supabase UUID is embedded in custom_data so the subsequent
- * webhook can deterministically attribute the purchase.
  *
- * Request:
- *   POST /api/checkout/create
- *   Authorization: Bearer <supabase_access_token>
- *   Content-Type: application/json
- *   Body: { "tier": "monthly" | "annual" | "lifetime", "installation_id": "<uuid>" }
- *
- * Response 200:
- *   { "checkout_url": "https://sandbox-buy.paddle.com/...", "transaction_id": "txn_..." }
- *
- * Response 4xx/5xx:
- *   { "error": "<description>" }
- *
- * Security:
- *   - Requires a valid Supabase JWT (server-side verified, not decoded client-side).
- *   - Tier is mapped server-side to a price_id. Client cannot supply arbitrary price IDs.
- *   - Paddle environment is locked to sandbox via PADDLE_ENVIRONMENT env var.
+ * Integrity Guarantees:
+ *   - Requires server-verified Supabase JWT.
+ *   - Rejects duplicate checkouts when user already holds an active subscription
+ *     or Lifetime license (checked atomically in DB + against Paddle customer).
+ *   - Uses Paddle-supported `customer_id` via stable `public.billing_customers`
+ *     mapping (never invalid inline `customer: { email }` construction).
+ *   - Protects concurrent checkout requests via `public.claim_checkout_session`
+ *     (and in-process fallback lock if DB RPC is unavailable).
  */
 
 'use strict';
 
 const { validateEnv } = require('../../lib/env');
-const { verifyUserToken } = require('../../lib/supabase');
-const { createCheckoutTransaction, resolvePriceId } = require('../../lib/paddle');
+const defaultDb = require('../../lib/supabase');
+const defaultPaddle = require('../../lib/paddle');
+const { checkCustomerOwnership } = require('../../lib/entitlements');
 const { json, handleMethodAndCors, extractBearerToken, readRawBody, withErrorHandling } = require('../../lib/http');
 
 validateEnv();
 
 /** Allowed plan tiers for checkout. */
 const VALID_TIERS = new Set(['monthly', 'annual', 'lifetime']);
-
-/** UUID v4 regex for loose validation of installation_id */
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ACTIVE_SUB_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
-module.exports = withErrorHandling(async (req, res) => {
+/** In-process concurrency guard (supplements DB checkout_sessions lock). */
+const _inFlightUsers = new Set();
+
+function isRpcMissingError(err) {
+  const code = err?.body?.code || err?.code;
+  return err?.status === 404 || code === 'PGRST202' || /Could not find the function/i.test(err?.message || '');
+}
+
+async function resolveOrCreatePaddleCustomer(user, existingCustomerId, db, paddle) {
+  // 1. Reuse existing mapped customer_id from billing_customers
+  if (existingCustomerId) {
+    return existingCustomerId;
+  }
+
+  const mappedRows = await db.query(
+    'billing_customers',
+    'GET',
+    `user_id=eq.${encodeURIComponent(user.id)}&select=paddle_customer_id&limit=1`
+  ).catch(() => []);
+  if (mappedRows?.[0]?.paddle_customer_id) {
+    return mappedRows[0].paddle_customer_id;
+  }
+
+  // 2. Check legacy subscriptions/purchases for an existing customer_id
+  const [subRows, purchRows] = await Promise.all([
+    db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&customer_id=not.is.null&select=customer_id&limit=1`),
+    db.query('purchases', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&customer_id=not.is.null&select=customer_id&limit=1`),
+  ]);
+  const legacyCustId = subRows?.[0]?.customer_id || purchRows?.[0]?.customer_id || null;
+  if (legacyCustId) {
+    const ownership = await checkCustomerOwnership(legacyCustId, user.id, db);
+    if (!ownership.conflict) {
+      await _bindBillingCustomer(legacyCustId, user, db);
+      return legacyCustId;
+    }
+  }
+
+  const email = user.email ? user.email.trim().toLowerCase() : null;
+  const isConfirmed = Boolean(user.email_confirmed_at || user.confirmed_at);
+
+  // 3. Look up existing Paddle customer by confirmed email
+  if (email && isConfirmed && typeof paddle.listCustomersByEmail === 'function') {
+    const existingCustomers = await paddle.listCustomersByEmail(email);
+    for (const cust of existingCustomers || []) {
+      if (!cust?.id) continue;
+      const ownership = await checkCustomerOwnership(cust.id, user.id, db);
+      if (ownership.conflict) {
+        throw Object.assign(
+          new Error('This billing account belongs to a different ValVoice user. Please contact support.'),
+          { status: 409, code: 'CUSTOMER_OWNERSHIP_CONFLICT' }
+        );
+      }
+      await _bindBillingCustomer(cust.id, user, db);
+      return cust.id;
+    }
+  }
+
+  // 4. Create a new Paddle customer record (if email is available)
+  if (!email || typeof paddle.createCustomer !== 'function') {
+    return null;
+  }
+
+  try {
+    const created = await paddle.createCustomer({
+      email,
+      customData: { supabase_user_id: user.id },
+    });
+    await _bindBillingCustomer(created.id, user, db);
+    return created.id;
+  } catch (err) {
+    // Handle race / Paddle duplicate-email conflict cleanly by looking up the customer
+    const errorCode = err?.paddleError?.error?.code || '';
+    if (err.status === 409 || errorCode === 'customer_already_exists') {
+      const retryList = await paddle.listCustomersByEmail(email);
+      const found = retryList?.[0];
+      if (found?.id) {
+        const ownership = await checkCustomerOwnership(found.id, user.id, db);
+        if (ownership.conflict) {
+          throw Object.assign(
+            new Error('This billing account belongs to a different ValVoice user. Please contact support.'),
+            { status: 409, code: 'CUSTOMER_OWNERSHIP_CONFLICT' }
+          );
+        }
+        await _bindBillingCustomer(found.id, user, db);
+        return found.id;
+      }
+    }
+    throw err;
+  }
+}
+
+async function _bindBillingCustomer(paddleCustomerId, user, db) {
+  try {
+    await db.query('billing_customers', 'POST', '', {
+      paddle_customer_id: paddleCustomerId,
+      user_id: user.id,
+      email: user.email ? user.email.trim().toLowerCase() : null,
+    });
+  } catch (err) {
+    // Handle concurrent insert race: check if our user already bound a customer
+    if (err.status === 409) {
+      const existing = await db.query(
+        'billing_customers',
+        'GET',
+        `user_id=eq.${encodeURIComponent(user.id)}&select=paddle_customer_id&limit=1`
+      ).catch(() => []);
+      if (existing?.[0]?.paddle_customer_id) return existing[0].paddle_customer_id;
+    }
+    // Non-fatal if mock DB lacks billing_customers table
+  }
+  return paddleCustomerId;
+}
+
+async function checkActiveEntitlementFallback(userId, db) {
+  const [effRows, subs, lifePurchases] = await Promise.all([
+    db.rpc('get_effective_entitlement', { p_user_id: userId }),
+    db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(userId)}&status=in.(active,trialing,past_due)&select=id,status&limit=1`),
+    db.query('purchases', 'GET', `user_id=eq.${encodeURIComponent(userId)}&is_lifetime=eq.true&status=eq.completed&select=id&limit=1`),
+  ]);
+  const eff = Array.isArray(effRows) ? effRows[0] : effRows;
+  if ((eff?.tier === 'pro' && eff?.is_lifetime) || (lifePurchases?.length > 0)) {
+    return { blocked: true, reason: 'already_lifetime' };
+  }
+  if ((subs?.length > 0) || (eff?.tier === 'pro' && eff?.source_type === 'subscription')) {
+    return { blocked: true, reason: 'active_subscription_exists' };
+  }
+  return { blocked: false };
+}
+
+async function createCheckout(req, res, deps = {}) {
+  const db = deps.db || defaultDb;
+  const paddle = deps.paddle || defaultPaddle;
+
   if (handleMethodAndCors(req, res, ['POST'])) return;
 
   // 1. Authenticate the caller
@@ -47,8 +169,7 @@ module.exports = withErrorHandling(async (req, res) => {
     return json(res, 401, { error: 'Authorization header required' });
   }
 
-  const user = await verifyUserToken(accessToken);
-  // user.id is the verified Supabase auth.users.id UUID
+  const user = await db.verifyUserToken(accessToken);
 
   // 2. Parse and validate the request body
   const rawBody = await readRawBody(req, 4096);
@@ -59,7 +180,7 @@ module.exports = withErrorHandling(async (req, res) => {
     return json(res, 400, { error: 'Request body must be valid JSON' });
   }
 
-  const { tier, installation_id } = body;
+  const { tier, installation_id } = body || {};
 
   if (!tier || !VALID_TIERS.has(tier)) {
     return json(res, 400, {
@@ -67,28 +188,189 @@ module.exports = withErrorHandling(async (req, res) => {
     });
   }
 
-  // Validate installation_id format if provided (optional field — analytics only)
   const installationId = installation_id && UUID_REGEX.test(installation_id)
     ? installation_id
     : null;
 
   // 3. Validate that the requested price_id is configured (early failure before Paddle call)
-  resolvePriceId(tier); // throws 400 if not configured
+  paddle.resolvePriceId(tier);
 
-  // 4. Create Paddle checkout transaction
-  // We pass the user's email from the verified Supabase token to pre-fill the checkout
-  const { checkoutUrl, transactionId } = await createCheckoutTransaction({
-    tier,
-    supabaseUserId: user.id,
-    installationId,
-    customerEmail: user.email || null,
-  });
+  // 4. Acquire per-user checkout lock & verify no active subscription / Lifetime license exists
+  if (_inFlightUsers.has(user.id)) {
+    return json(res, 409, {
+      error: 'A checkout request is already in progress. Please wait a moment and try again.',
+      code: 'CHECKOUT_IN_PROGRESS',
+    });
+  }
 
-  console.log(`[Checkout] Created transaction ${transactionId} for user ${user.id} tier=${tier}`);
+  _inFlightUsers.add(user.id);
+  let sessionId = null;
+  let mappedCustomerId = null;
+  let useSessionRpc = true;
 
-  return json(res, 200, {
-    checkout_url: checkoutUrl,
-    transaction_id: transactionId,
-    tier,
-  });
-});
+  try {
+    let claim = null;
+    try {
+      const claimRows = await db.rpc('claim_checkout_session', {
+        p_user_id: user.id,
+        p_tier: tier,
+        p_stale_after_seconds: 30,
+        p_reuse_ttl_seconds: 900,
+      });
+      claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
+    } catch (err) {
+      if (!isRpcMissingError(err)) throw err;
+      useSessionRpc = false;
+    }
+
+    if (!useSessionRpc) {
+      const fallbackCheck = await checkActiveEntitlementFallback(user.id, db);
+      if (fallbackCheck.blocked) {
+        return json(res, 409, {
+          error: fallbackCheck.reason === 'already_lifetime'
+            ? 'You already hold an active Lifetime license.'
+            : 'You already have an active subscription. Manage your subscription from your Account page.',
+          code: fallbackCheck.reason === 'already_lifetime' ? 'ALREADY_LIFETIME' : 'ACTIVE_SUBSCRIPTION_EXISTS',
+        });
+      }
+      claim = { claim_outcome: 'claimed', session_id: null, paddle_customer_id: null };
+    }
+
+    if (claim?.claim_outcome === 'blocked') {
+      const isLife = claim.reason === 'already_lifetime';
+      return json(res, 409, {
+        error: isLife
+          ? 'You already hold an active Lifetime license.'
+          : 'You already have an active subscription. Manage your subscription from your Account page.',
+        code: isLife ? 'ALREADY_LIFETIME' : 'ACTIVE_SUBSCRIPTION_EXISTS',
+      });
+    }
+
+    if (claim?.claim_outcome === 'in_progress') {
+      return json(res, 409, {
+        error: 'A checkout request is already in progress. Please wait a moment and try again.',
+        code: 'CHECKOUT_IN_PROGRESS',
+      });
+    }
+
+    if (claim?.claim_outcome === 'reuse_ready' && claim.paddle_transaction_id && claim.checkout_url) {
+      let reusable = true;
+      if (typeof paddle.getTransaction === 'function') {
+        try {
+          const liveTxn = await paddle.getTransaction(claim.paddle_transaction_id, { includeAdjustments: false });
+          const liveStatus = String(liveTxn?.status || '').toLowerCase();
+          if (liveStatus === 'completed' || liveStatus === 'paid') {
+            await db.rpc('complete_checkout_session', {
+              p_session_id: claim.session_id,
+              p_status: 'completed',
+            }).catch(() => {});
+            return json(res, 409, {
+              error: 'A recent checkout payment has already been received. Please check your Account page to sync your membership.',
+              code: 'CHECKOUT_ALREADY_PAID',
+            });
+          }
+          if (liveStatus === 'canceled' || liveStatus === 'past_due') {
+            reusable = false;
+          }
+        } catch (txnErr) {
+          if (txnErr.status === 404) reusable = false;
+        }
+      }
+
+      if (reusable) {
+        return json(res, 200, {
+          checkout_url: claim.checkout_url,
+          transaction_id: claim.paddle_transaction_id,
+          tier,
+          reused: true,
+        });
+      }
+
+      // Mark canceled/stale transaction superseded and re-claim
+      await db.rpc('complete_checkout_session', {
+        p_session_id: claim.session_id,
+        p_status: 'canceled',
+      }).catch(() => {});
+
+      const reclaimRows = await db.rpc('claim_checkout_session', {
+        p_user_id: user.id,
+        p_tier: tier,
+        p_stale_after_seconds: 30,
+        p_reuse_ttl_seconds: 900,
+      });
+      claim = Array.isArray(reclaimRows) ? reclaimRows[0] : reclaimRows;
+      if (claim?.claim_outcome !== 'claimed') {
+        return json(res, 409, {
+          error: 'Unable to start checkout right now. Please try again in a moment.',
+          code: 'CHECKOUT_IN_PROGRESS',
+        });
+      }
+    }
+
+    sessionId = claim?.session_id || null;
+    mappedCustomerId = claim?.paddle_customer_id || null;
+
+    // 5. Resolve or create stable Paddle customer_id mapped to this Supabase user
+    const customerId = await resolveOrCreatePaddleCustomer(user, mappedCustomerId, db, paddle);
+
+    // 6. Verify against live Paddle customer subscriptions (prevents duplicate checkouts if webhook lagged)
+    if (customerId && typeof paddle.listSubscriptionsByCustomer === 'function') {
+      const liveSubs = await paddle.listSubscriptionsByCustomer(customerId);
+      const hasLiveActiveSub = (liveSubs || []).some((s) =>
+        ACTIVE_SUB_STATUSES.has(String(s?.status || '').toLowerCase())
+      );
+      if (hasLiveActiveSub) {
+        if (useSessionRpc && sessionId) {
+          await db.rpc('complete_checkout_session', {
+            p_session_id: sessionId,
+            p_status: 'failed',
+            p_paddle_customer_id: customerId,
+          }).catch(() => {});
+        }
+        return json(res, 409, {
+          error: 'An active subscription already exists on your billing profile. Please click Sync Status on your Account page.',
+          code: 'ACTIVE_SUBSCRIPTION_EXISTS',
+        });
+      }
+    }
+
+    // 7. Create Paddle checkout transaction using Paddle-supported customer_id
+    const { checkoutUrl, transactionId } = await paddle.createCheckoutTransaction({
+      tier,
+      supabaseUserId: user.id,
+      installationId,
+      customerId,
+    });
+
+    if (useSessionRpc && sessionId) {
+      await db.rpc('complete_checkout_session', {
+        p_session_id: sessionId,
+        p_status: 'ready',
+        p_paddle_customer_id: customerId,
+        p_paddle_transaction_id: transactionId,
+        p_checkout_url: checkoutUrl,
+      }).catch(() => {});
+    }
+
+    console.log(`[Checkout] Created transaction ${transactionId} for user ${user.id} tier=${tier}`);
+
+    return json(res, 200, {
+      checkout_url: checkoutUrl,
+      transaction_id: transactionId,
+      tier,
+    });
+  } catch (err) {
+    if (useSessionRpc && sessionId) {
+      await db.rpc('complete_checkout_session', {
+        p_session_id: sessionId,
+        p_status: 'failed',
+      }).catch(() => {});
+    }
+    throw err;
+  } finally {
+    _inFlightUsers.delete(user.id);
+  }
+}
+
+module.exports = withErrorHandling((req, res) => createCheckout(req, res));
+module.exports.createCheckout = createCheckout;

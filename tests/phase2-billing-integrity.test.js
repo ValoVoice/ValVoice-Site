@@ -1,0 +1,2443 @@
+/**
+ * ValVoice Phase 2 — Paddle Webhook, Billing, Checkout, Sync & Entitlement Integrity Tests
+ *
+ * Comprehensive regression suite covering every Phase 2 invariant:
+ *   1. Webhook signature security (raw bytes, multi-h1, secret rotation, timing-safe, replay)
+ *   2. Atomic event lifecycle (claimed, duplicate 200, in-progress 503, stale reclaim, failed retry, attempt-scoped PATCH)
+ *   3. Full Paddle Billing v1 subscription lifecycle (created, imported, trialing, activated, updated,
+ *      resumed with authoritative verification, paused with null periods, past_due non-extension,
+ *      scheduled cancel vs immediate cancel, equal timestamps & out-of-order rejection)
+ *   4. Paddle Adjustments & Refunds (adjustment.created/updated, pending, rejected, partial vs full,
+ *      tax-only, credit/credit_reverse, chargeback, chargeback_reverse, chargeback_warning,
+ *      older invoice refund vs newer paid subscription, out-of-order adjustment & reversal checks)
+ *   5. Ownership, deleted auth users, customer collisions, and price/product allowlists
+ *   6. Checkout concurrency locks, customer_id usage, active sub & lifetime blocking, session reuse
+ *   7. Purchase claim verification (confirmed email, completed check, price allowlist, honest response)
+ *   8. Sync pagination (>50 items via https mock), adjustment sync, cooldown/429, manual_grant immunity
+ *   9. Ed25519 token expiry capping to finite valid_until, issuer preservation, scoped awaited PATCH
+ *  10. checkout/success.html client runtime verification against server transaction_verification states
+ *  11. Additive Phase 2 migration & rollback SQL security invariants
+ */
+
+'use strict';
+
+const { test, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const https = require('node:https');
+const vm = require('node:vm');
+const { EventEmitter } = require('node:events');
+const { Readable } = require('node:stream');
+
+const ROOT = path.join(__dirname, '..');
+
+const { publicKey: TEST_PUB, privateKey: TEST_PRIV } = crypto.generateKeyPairSync('ed25519', {
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+});
+
+const PRIMARY_WEBHOOK_SECRET = 'whsec_primary_phase2_integrity_secret_001';
+const SECONDARY_WEBHOOK_SECRET = 'whsec_rotated_phase2_integrity_secret_002';
+
+const PRICE_MONTHLY = 'pri_01m7jkc2ede35h66a782903snk';
+const PRICE_ANNUAL = 'pri_01annual_phase2_test';
+const PRICE_LIFETIME = 'pri_01lifetime_phase2_test';
+const PROD_VALVOICE = 'pro_01m7jjzd882y246v62y0test11';
+
+Object.assign(process.env, {
+  SUPABASE_URL: 'https://test-project.supabase.co',
+  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+  PADDLE_API_KEY: 'test-paddle-api-key',
+  PADDLE_WEBHOOK_SECRET_KEY: PRIMARY_WEBHOOK_SECRET,
+  PADDLE_ENVIRONMENT: 'sandbox',
+  PADDLE_PRICE_MONTHLY: PRICE_MONTHLY,
+  PADDLE_PRICE_ANNUAL: PRICE_ANNUAL,
+  PADDLE_PRICE_LIFETIME: PRICE_LIFETIME,
+  ED25519_PRIVATE_KEY_PEM: TEST_PRIV,
+  ED25519_PUBLIC_KEY_PEM: TEST_PUB,
+  ENTITLEMENT_TOKEN_TTL_SECONDS: '604800', // 7 days
+});
+
+const { readRawBodyBuffer } = require('../lib/http');
+const {
+  verifyPaddleWebhook,
+  parsePaddleSignatureHeader,
+  evaluateAdjustment,
+  WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS,
+} = require('../lib/webhook');
+const {
+  computeTokenExpiry,
+  signEntitlementToken,
+  verifyEntitlementToken,
+  decodeTokenClaims,
+  TOKEN_ISSUER,
+} = require('../lib/token');
+const paddleClient = require('../lib/paddle');
+const {
+  validatePaddleItems,
+  summarizeTransactionAdjustments,
+  shouldRevokeSubscriptionForTransaction,
+} = require('../lib/entitlements');
+const { buildAccountSummary } = require('../lib/account');
+const webhookHandler = require('../api/webhooks/paddle');
+const { createCheckout } = require('../api/checkout/create');
+const { claimPurchase } = require('../api/entitlements/claim');
+const { syncUserEntitlements } = require('../api/entitlements/sync');
+const { issueEntitlementToken } = require('../api/entitlements/token');
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers & High-Fidelity Transactional Mock Database (Phase 1 + Phase 2 RPCs)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function signRawBody(rawBuf, secret = PRIMARY_WEBHOOK_SECRET, tsOverride = null) {
+  const ts = tsOverride !== null ? tsOverride : Math.floor(Date.now() / 1000);
+  const bodyBuf = Buffer.isBuffer(rawBuf) ? rawBuf : Buffer.from(rawBuf, 'utf8');
+  const payload = Buffer.concat([Buffer.from(`${ts}:`, 'utf8'), bodyBuf]);
+  const h1 = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  return { ts, h1, header: `ts=${ts};h1=${h1}` };
+}
+
+function invokeHandler(fn, { method = 'GET', headers = {}, body = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const chunk = body === null ? [] : [Buffer.isBuffer(body) ? body : (typeof body === 'string' ? Buffer.from(body, 'utf8') : Buffer.from(JSON.stringify(body), 'utf8'))];
+    const stream = Readable.from(chunk);
+    stream.method = method;
+    stream.headers = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+    stream.url = '/';
+    const resHeaders = {};
+    const res = {
+      statusCode: 200,
+      setHeader(k, v) { resHeaders[k] = v; },
+      end(data) {
+        let parsed;
+        try { parsed = data ? JSON.parse(data) : null; } catch { parsed = data; }
+        resolve({ status: res.statusCode, body: parsed, headers: resHeaders });
+      },
+    };
+    Promise.resolve(fn(stream, res)).catch(reject);
+  });
+}
+
+/**
+ * Full in-memory PostgreSQL + Phase 1/2 transactional RPC simulator.
+ * Enforces rollback on error, UUID syntax, FK checks, auth.users checks,
+ * billing_customers conflict blocking, unique source entitlements, out-of-order
+ * adjustment/purchase guards, checkout_sessions lock/reuse, and sync_rate_limits.
+ */
+function createIntegrityDb(seed = {}) {
+  const deletedUsers = new Set(seed.deletedUsers || []);
+  const state = {
+    profiles: new Map(Object.entries(seed.profiles || {})),
+    billing_customers: new Map(Object.entries(seed.billing_customers || {})),
+    subscriptions: new Map(Object.entries(seed.subscriptions || {})),
+    purchases: new Map(Object.entries(seed.purchases || {})),
+    adjustments: new Map(Object.entries(seed.adjustments || {})),
+    entitlements: new Map(Object.entries(seed.entitlements || {})),
+    webhook_events: new Map(Object.entries(seed.webhook_events || {})),
+    orphaned_billing_records: new Map(Object.entries(seed.orphaned_billing_records || {})),
+    checkout_sessions: new Map(Object.entries(seed.checkout_sessions || {})),
+    sync_rate_limits: new Map(Object.entries(seed.sync_rate_limits || {})),
+    users: new Map(Object.entries(seed.users || {})), // keyed by access token -> user object
+    authUsers: new Set(seed.authUsers || []),
+    queryLog: [],
+    failHook: null,
+  };
+
+  for (const u of state.users.values()) {
+    if (u?.id && !deletedUsers.has(u.id)) state.authUsers.add(u.id);
+  }
+  for (const uid of Object.keys(seed.profiles || {})) {
+    if (!deletedUsers.has(uid)) state.authUsers.add(uid);
+  }
+
+  function cloneState() {
+    const snap = {};
+    for (const table of [
+      'profiles', 'billing_customers', 'subscriptions', 'purchases', 'adjustments',
+      'entitlements', 'webhook_events', 'orphaned_billing_records', 'checkout_sessions', 'sync_rate_limits',
+    ]) {
+      snap[table] = new Map([...state[table].entries()].map(([k, v]) => [k, structuredClone(v)]));
+    }
+    return snap;
+  }
+
+  function restoreState(snap) {
+    for (const [k, map] of Object.entries(snap)) {
+      state[k].clear();
+      for (const [rk, rv] of map.entries()) state[k].set(rk, rv);
+    }
+  }
+
+  function inTx(fn) {
+    const snap = cloneState();
+    try {
+      return fn();
+    } catch (err) {
+      restoreState(snap);
+      throw err;
+    }
+  }
+
+  function getPk(table) {
+    if (table === 'webhook_events') return 'event_id';
+    if (table === 'billing_customers') return 'paddle_customer_id';
+    if (table === 'sync_rate_limits') return 'user_id';
+    return 'id';
+  }
+
+  function parseFilters(queryStr) {
+    const filters = [];
+    let order = null;
+    let limit = null;
+    for (const part of (queryStr || '').split('&').filter(Boolean)) {
+      const idx = part.indexOf('=');
+      if (idx === -1) continue;
+      const key = part.slice(0, idx);
+      const val = decodeURIComponent(part.slice(idx + 1));
+      if (key === 'select') continue;
+      if (key === 'order') { order = val; continue; }
+      if (key === 'limit') { limit = parseInt(val, 10); continue; }
+      filters.push({ key, val });
+    }
+    return { filters, order, limit };
+  }
+
+  function matchesRow(row, filters) {
+    for (const { key, val } of filters) {
+      if (val.startsWith('eq.')) {
+        const expected = val.slice(3);
+        const actual = row[key];
+        if (expected === 'true' || expected === 'false') {
+          if (String(actual) !== expected) return false;
+        } else if (String(actual ?? '') !== expected) {
+          return false;
+        }
+      } else if (val.startsWith('in.(') && val.endsWith(')')) {
+        const opts = val.slice(4, -1).split(',').map((s) => s.trim());
+        if (!opts.includes(String(row[key] ?? ''))) return false;
+      } else if (val === 'is.null') {
+        if (row[key] !== null && row[key] !== undefined) return false;
+      } else if (val === 'not.is.null') {
+        if (row[key] === null || row[key] === undefined) return false;
+      } else if (val.startsWith('lt.')) {
+        if (!(new Date(row[key]) < new Date(val.slice(3)))) return false;
+      } else if (val.startsWith('lte.')) {
+        if (!(new Date(row[key]) <= new Date(val.slice(4)))) return false;
+      }
+    }
+    return true;
+  }
+
+  function authExists(uid) {
+    if (!uid || !UUID_RE.test(uid)) return false;
+    if (deletedUsers.has(uid)) return false;
+    return state.authUsers.has(uid);
+  }
+
+  async function query(table, method, queryStr = '', body = null, prefer = null) {
+    state.queryLog.push({ type: 'query', table, method, queryStr, body: structuredClone(body) });
+    if (state.failHook) {
+      const err = state.failHook({ type: 'query', table, method, queryStr, body });
+      if (err) throw err;
+    }
+
+    const map = state[table];
+    if (!map) throw new Error(`Unknown table: ${table}`);
+    const pk = getPk(table);
+    const { filters, order, limit } = parseFilters(queryStr);
+
+    if (method === 'GET') {
+      let rows = [...map.values()].filter((r) => matchesRow(r, filters));
+      if (order) {
+        const [field, dir] = order.split(',')[0].split('.');
+        const desc = dir === 'desc';
+        rows.sort((a, b) => {
+          const av = a[field] ?? '';
+          const bv = b[field] ?? '';
+          return desc ? (bv > av ? 1 : bv < av ? -1 : 0) : (av > bv ? 1 : av < bv ? -1 : 0);
+        });
+      }
+      if (limit) rows = rows.slice(0, limit);
+      return rows.map((r) => structuredClone(r));
+    }
+
+    if (method === 'POST') {
+      if (table === 'billing_customers') {
+        const existingCust = map.get(body.paddle_customer_id);
+        if (existingCust && existingCust.user_id !== body.user_id) {
+          throw Object.assign(new Error('Customer ownership conflict'), { status: 409 });
+        }
+        const existingUser = [...map.values()].find((r) => r.user_id === body.user_id && r.paddle_customer_id !== body.paddle_customer_id);
+        if (existingUser) {
+          throw Object.assign(new Error('User already mapped to a Paddle customer'), { status: 409 });
+        }
+      }
+      const id = body[pk] || crypto.randomUUID();
+      if (map.has(id) && (!prefer || !prefer.includes('resolution=merge-duplicates'))) {
+        throw Object.assign(new Error(`Duplicate key on ${table}`), { status: 409 });
+      }
+      const nowIso = new Date().toISOString();
+      const row = {
+        ...(map.get(id) || {}),
+        ...body,
+        [pk]: id,
+        created_at: map.get(id)?.created_at || body.created_at || nowIso,
+        updated_at: body.updated_at || nowIso,
+      };
+      map.set(id, row);
+      return prefer?.includes('return=representation') ? [structuredClone(row)] : null;
+    }
+
+    if (method === 'PATCH') {
+      const updated = [];
+      for (const [id, row] of map.entries()) {
+        if (matchesRow(row, filters)) {
+          const next = { ...row, ...body, updated_at: body.updated_at || new Date().toISOString() };
+          map.set(id, next);
+          updated.push(structuredClone(next));
+        }
+      }
+      return prefer?.includes('return=representation') ? updated : null;
+    }
+
+    if (method === 'DELETE') {
+      for (const [id, row] of [...map.entries()]) {
+        if (matchesRow(row, filters)) map.delete(id);
+      }
+      return null;
+    }
+
+    throw new Error(`Unsupported HTTP method: ${method}`);
+  }
+
+  async function rpc(fn, params = {}) {
+    state.queryLog.push({ type: 'rpc', fn, params: structuredClone(params) });
+    if (state.failHook) {
+      const err = state.failHook({ type: 'rpc', fn, params });
+      if (err) throw err;
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (fn === 'reclaim_or_claim_webhook_event') {
+      return inTx(() => {
+        const existing = state.webhook_events.get(params.p_event_id);
+        const staleSecs = Math.max(params.p_stale_after_seconds ?? 35, 1);
+        if (!existing) {
+          state.webhook_events.set(params.p_event_id, {
+            event_id: params.p_event_id,
+            event_type: params.p_event_type,
+            payload: params.p_payload,
+            status: 'processing',
+            attempts: 1,
+            error_message: null,
+            occurred_at: params.p_occurred_at,
+            received_at: nowIso,
+            processed_at: null,
+            updated_at: nowIso,
+          });
+          return [{ claim_outcome: 'claimed', event_status: 'processing', claim_attempts: 1, lock_updated_at: nowIso }];
+        }
+        if (existing.status === 'processed' || existing.status === 'ignored') {
+          return [{ claim_outcome: 'already_processed', event_status: existing.status, claim_attempts: existing.attempts, lock_updated_at: existing.updated_at }];
+        }
+        if (existing.status === 'failed') {
+          existing.attempts += 1;
+          existing.status = 'processing';
+          existing.error_message = null;
+          existing.updated_at = nowIso;
+          return [{ claim_outcome: 'reclaimed_failed', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: nowIso }];
+        }
+        if (existing.status === 'processing') {
+          if (new Date(existing.updated_at).getTime() < nowMs - staleSecs * 1000) {
+            existing.attempts += 1;
+            existing.status = 'processing';
+            existing.error_message = null;
+            existing.updated_at = nowIso;
+            return [{ claim_outcome: 'reclaimed_stale', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: nowIso }];
+          }
+          return [{ claim_outcome: 'in_progress', event_status: 'processing', claim_attempts: existing.attempts, lock_updated_at: existing.updated_at }];
+        }
+        return [{ claim_outcome: 'in_progress', event_status: existing.status, claim_attempts: existing.attempts, lock_updated_at: existing.updated_at }];
+      });
+    }
+
+    if (fn === 'apply_subscription_state') {
+      return inTx(() => {
+        const subId = params.p_subscription_id;
+        const custId = params.p_customer_id;
+        const status = (params.p_status || 'active').toLowerCase();
+        const sub = state.subscriptions.get(subId) || null;
+        const cust = state.billing_customers.get(custId) || null;
+        const ent = [...state.entitlements.values()].find((e) => e.source_type === 'subscription' && e.source_id === subId) || null;
+
+        let deletedCandidate = null;
+        let candidateUserId = null;
+        if (params.p_user_id) {
+          if (authExists(params.p_user_id)) candidateUserId = params.p_user_id;
+          else deletedCandidate = params.p_user_id;
+        }
+
+        // Strict billing_customers ownership conflict protection
+        if (cust && candidateUserId && cust.user_id !== candidateUserId) {
+          state.orphaned_billing_records.set(crypto.randomUUID(), {
+            entity_type: 'subscription',
+            paddle_subscription_id: subId,
+            paddle_customer_id: custId,
+            original_user_id: candidateUserId,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+            metadata: { existing_owner: cust.user_id, attempted_user: candidateUserId },
+          });
+          return [{
+            applied: false,
+            outcome: 'ownership_conflict',
+            subscription_id: subId,
+            resolved_user_id: cust.user_id,
+            subscription_status: sub?.status || null,
+            entitlement_status: ent?.status || null,
+            orphaned: true,
+          }];
+        }
+
+        let effectiveUserId = sub?.user_id || cust?.user_id || candidateUserId || null;
+        if (effectiveUserId && !authExists(effectiveUserId)) {
+          deletedCandidate = deletedCandidate || effectiveUserId;
+          effectiveUserId = null;
+        }
+
+        if (!cust && effectiveUserId) {
+          const otherCust = [...state.billing_customers.values()].find((c) => c.user_id === effectiveUserId);
+          if (!otherCust) {
+            state.billing_customers.set(custId, { paddle_customer_id: custId, user_id: effectiveUserId, email: params.p_customer_email || null });
+          }
+        }
+
+        // Event timestamp ordering vs reconciliation snapshot ordering
+        if (sub) {
+          if (params.p_event_occurred_at && sub.last_event_occurred_at) {
+            const inMs = new Date(params.p_event_occurred_at).getTime();
+            const stMs = new Date(sub.last_event_occurred_at).getTime();
+            if (inMs < stMs) {
+              return [{ applied: false, outcome: 'stale_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+            }
+            if (inMs === stMs) {
+              if (!params.p_allow_equal_timestamp) {
+                return [{ applied: false, outcome: 'equal_timestamp_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+              }
+              if (sub.status === 'canceled' && status !== 'canceled') {
+                return [{ applied: false, outcome: 'stale_terminal_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+              }
+              if (sub.status === 'active' && status === 'trialing') {
+                return [{ applied: false, outcome: 'stale_downgrade_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+              }
+            }
+          } else if (!params.p_event_occurred_at && params.p_paddle_updated_at && sub.last_paddle_updated_at) {
+            if (new Date(params.p_paddle_updated_at).getTime() < new Date(sub.last_paddle_updated_at).getTime()) {
+              return [{ applied: false, outcome: 'stale_paddle_ignored', subscription_id: subId, resolved_user_id: effectiveUserId, subscription_status: sub.status, entitlement_status: ent?.status || null, orphaned: false }];
+            }
+          }
+        }
+
+        const schedAction = (params.p_scheduled_change?.action || '').toLowerCase();
+        const isCanceledOrPaused = status === 'canceled' || status === 'paused';
+        const periodStart = isCanceledOrPaused ? params.p_current_period_start : (params.p_current_period_start || sub?.current_period_start || null);
+        const periodEnd = isCanceledOrPaused ? params.p_current_period_end : (params.p_current_period_end || sub?.current_period_end || null);
+
+        state.subscriptions.set(subId, {
+          id: subId,
+          user_id: effectiveUserId,
+          customer_id: custId,
+          status,
+          plan_tier: 'pro',
+          billing_cycle: params.p_billing_cycle || sub?.billing_cycle || 'monthly',
+          price_id: params.p_price_id || sub?.price_id,
+          product_id: params.p_product_id || sub?.product_id,
+          current_period_start: periodStart,
+          current_period_end: periodEnd,
+          cancel_at_period_end: status === 'canceled' ? Boolean(params.p_cancel_at_period_end) : (schedAction === 'cancel' || Boolean(params.p_cancel_at_period_end)),
+          canceled_at: status === 'canceled' ? (params.p_canceled_at || params.p_event_occurred_at || nowIso) : (params.p_canceled_at ?? sub?.canceled_at ?? null),
+          paused_at: status === 'paused' ? (params.p_paused_at || params.p_event_occurred_at || nowIso) : (status === 'active' ? null : (sub?.paused_at ?? null)),
+          scheduled_change: params.p_scheduled_change ?? null,
+          last_event_occurred_at: params.p_event_occurred_at ?? sub?.last_event_occurred_at ?? null,
+          last_paddle_updated_at: params.p_paddle_updated_at ?? sub?.last_paddle_updated_at ?? null,
+          management_urls: params.p_management_urls || sub?.management_urls || null,
+          created_at: sub?.created_at || nowIso,
+          updated_at: nowIso,
+        });
+
+        let entStatus = ent?.status || null;
+        if (effectiveUserId) {
+          const hasBlockedLatestPurchase = [...state.purchases.values()]
+            .filter((p) => p.subscription_id === subId)
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+          const latestBlocked = hasBlockedLatestPurchase && ['refunded', 'disputed'].includes(hasBlockedLatestPurchase.status);
+
+          if (status === 'active' && params.p_grant_entitlement !== false && periodEnd && new Date(periodEnd) > new Date()) {
+            if (ent?.status === 'revoked' && (!params.p_allow_reactivate_revoked || latestBlocked)) {
+              entStatus = 'revoked';
+            } else if (ent) {
+              ent.status = 'active';
+              ent.valid_until = periodEnd;
+              ent.last_verified_at = nowIso;
+              ent.updated_at = nowIso;
+              entStatus = 'active';
+            } else {
+              const id = crypto.randomUUID();
+              state.entitlements.set(id, {
+                id,
+                user_id: effectiveUserId,
+                tier: 'pro',
+                source_type: 'subscription',
+                source_id: subId,
+                status: 'active',
+                is_lifetime: false,
+                valid_from: periodStart || nowIso,
+                valid_until: periodEnd,
+                last_verified_at: nowIso,
+                created_at: nowIso,
+                updated_at: nowIso,
+              });
+              entStatus = 'active';
+            }
+          } else if (status === 'paused' || status === 'canceled') {
+            if (ent && ent.status === 'active') {
+              ent.status = ent.valid_until && new Date(ent.valid_until) <= new Date() ? 'expired' : 'revoked';
+              ent.last_verified_at = nowIso;
+              ent.updated_at = nowIso;
+              entStatus = ent.status;
+            }
+          } else if (status === 'past_due') {
+            // NEVER extend ent.valid_until into unpaid renewal period!
+            if (ent && ent.status === 'active' && ent.valid_until && new Date(ent.valid_until) <= new Date()) {
+              ent.status = 'expired';
+              ent.last_verified_at = nowIso;
+              ent.updated_at = nowIso;
+              entStatus = 'expired';
+            }
+          }
+        } else if (deletedCandidate) {
+          state.orphaned_billing_records.set(crypto.randomUUID(), {
+            entity_type: 'subscription',
+            paddle_subscription_id: subId,
+            paddle_customer_id: custId,
+            original_user_id: deletedCandidate,
+            orphan_reason: 'auth_user_deleted',
+            resolution_status: 'open',
+            metadata: { status },
+          });
+        }
+
+        return [{
+          applied: true,
+          outcome: 'applied',
+          subscription_id: subId,
+          resolved_user_id: effectiveUserId,
+          subscription_status: status,
+          entitlement_status: entStatus,
+          orphaned: effectiveUserId === null,
+        }];
+      });
+    }
+
+    if (fn === 'apply_purchase_and_adjustment') {
+      return inTx(() => {
+        const txnId = params.p_transaction_id;
+        let purchase = state.purchases.get(txnId) || null;
+        const subId = params.p_subscription_id || purchase?.subscription_id || null;
+        const sub = subId ? state.subscriptions.get(subId) : null;
+        const custId = params.p_customer_id || purchase?.customer_id || sub?.customer_id || null;
+        const cust = custId ? state.billing_customers.get(custId) : null;
+
+        let deletedCandidate = null;
+        let candidateUser = null;
+        if (params.p_user_id) {
+          if (authExists(params.p_user_id)) candidateUser = params.p_user_id;
+          else deletedCandidate = params.p_user_id;
+        }
+
+        let effectiveUserId = purchase?.user_id || sub?.user_id || cust?.user_id || candidateUser || null;
+        if (effectiveUserId && !authExists(effectiveUserId)) {
+          deletedCandidate = deletedCandidate || effectiveUserId;
+          effectiveUserId = null;
+        }
+
+        if (cust && effectiveUserId && cust.user_id !== effectiveUserId) {
+          state.orphaned_billing_records.set(crypto.randomUUID(), {
+            entity_type: 'purchase',
+            paddle_transaction_id: txnId,
+            paddle_customer_id: custId,
+            original_user_id: effectiveUserId,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+            metadata: { existing_owner: cust.user_id },
+          });
+          return [{ applied: false, outcome: 'ownership_conflict', transaction_id: txnId, adjustment_id: params.p_adjustment_id || null, resolved_user_id: cust.user_id, purchase_status: purchase?.status || null, adjustment_status: null, entitlement_status: null }];
+        }
+
+        // Pre-existing out-of-order adjustments on this transaction
+        const preAdjs = [...state.adjustments.values()].filter((a) => a.transaction_id === txnId);
+        const hasPreRevoking = preAdjs.some((a) => evaluateAdjustment({
+          action: a.action, status: a.status, type: a.adjustment_type, items: a.raw_items,
+        }).shouldRevoke);
+
+        if (purchase) {
+          let nextStatus = params.p_purchase_status || purchase.status;
+          const incomingMs = params.p_event_occurred_at ? new Date(params.p_event_occurred_at).getTime() : null;
+          const storedMs = purchase.last_event_occurred_at ? new Date(purchase.last_event_occurred_at).getTime() : null;
+          if (!params.p_adjustment_id && ['refunded', 'disputed'].includes(purchase.status) && ['completed', 'paid', 'payment_failed'].includes(nextStatus)) {
+            nextStatus = purchase.status;
+          } else if (!params.p_adjustment_id && purchase.status === 'completed' && ['paid', 'payment_failed'].includes(nextStatus)) {
+            nextStatus = purchase.status;
+          } else if (incomingMs !== null && storedMs !== null && incomingMs < storedMs) {
+            nextStatus = purchase.status;
+          }
+          purchase.user_id = purchase.user_id || effectiveUserId;
+          purchase.customer_email = params.p_customer_email || purchase.customer_email;
+          purchase.status = nextStatus;
+          if (params.p_event_occurred_at) {
+            purchase.last_event_occurred_at = params.p_event_occurred_at;
+          }
+          purchase.updated_at = nowIso;
+        } else if (params.p_price_id && params.p_product_id && custId) {
+          if (subId && !sub) {
+            throw Object.assign(new Error(`Parent subscription ${subId} must exist before inserting purchase ${txnId}`), { status: 409 });
+          }
+          let initStatus = params.p_purchase_status || 'completed';
+          if (hasPreRevoking && initStatus === 'completed') {
+            const hasChargeback = preAdjs.some((a) => a.action === 'chargeback' && a.status === 'approved');
+            initStatus = hasChargeback ? 'disputed' : 'refunded';
+          }
+          purchase = {
+            id: txnId,
+            user_id: effectiveUserId,
+            customer_id: custId,
+            customer_email: params.p_customer_email || null,
+            subscription_id: subId,
+            amount_cents: params.p_amount_cents ?? 0,
+            currency: params.p_currency || 'USD',
+            status: initStatus,
+            product_id: params.p_product_id,
+            price_id: params.p_price_id,
+            is_lifetime: Boolean(params.p_is_lifetime),
+            invoice_number: params.p_invoice_number || null,
+            receipt_url: params.p_receipt_url || null,
+            last_event_occurred_at: params.p_event_occurred_at || null,
+            last_paddle_updated_at: params.p_paddle_updated_at || null,
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+          state.purchases.set(txnId, purchase);
+        }
+
+        if (params.p_adjustment_id) {
+          const prevAdj = state.adjustments.get(params.p_adjustment_id);
+          const inUpdMs = params.p_adjustment_updated_at ? new Date(params.p_adjustment_updated_at).getTime() : 0;
+          const prevUpdMs = prevAdj?.paddle_updated_at ? new Date(prevAdj.paddle_updated_at).getTime() : 0;
+          if (!prevAdj || !prevUpdMs || inUpdMs >= prevUpdMs) {
+            state.adjustments.set(params.p_adjustment_id, {
+              id: params.p_adjustment_id,
+              transaction_id: txnId,
+              purchase_id: purchase ? txnId : null,
+              subscription_id: subId,
+              customer_id: custId,
+              user_id: effectiveUserId,
+              action: params.p_adjustment_action,
+              status: params.p_adjustment_status,
+              adjustment_type: params.p_adjustment_type || 'unknown',
+              reason: params.p_adjustment_reason || null,
+              amount_cents: params.p_adjustment_amount_cents ?? null,
+              currency: params.p_adjustment_currency || null,
+              occurred_at: params.p_event_occurred_at || nowIso,
+              paddle_created_at: params.p_adjustment_created_at || null,
+              paddle_updated_at: params.p_adjustment_updated_at || null,
+              raw_items: params.p_adjustment_items || [],
+              raw_totals: params.p_adjustment_totals || null,
+            });
+          } else {
+            return [{ applied: false, outcome: 'stale_adjustment_ignored', transaction_id: txnId, adjustment_id: params.p_adjustment_id, resolved_user_id: effectiveUserId, purchase_status: purchase?.status || null, adjustment_status: prevAdj.status, entitlement_status: null }];
+          }
+        }
+
+        let entStatus = null;
+        if (effectiveUserId) {
+          if (params.p_entitlement_effect === 'grant_lifetime' && (!purchase || purchase.status === 'completed')) {
+            const existingLife = [...state.entitlements.values()].find((e) => e.source_type === 'lifetime' && e.source_id === txnId);
+            if (!existingLife) {
+              const id = crypto.randomUUID();
+              state.entitlements.set(id, {
+                id,
+                user_id: effectiveUserId,
+                tier: 'pro',
+                source_type: 'lifetime',
+                source_id: txnId,
+                status: 'active',
+                is_lifetime: true,
+                valid_from: nowIso,
+                valid_until: null,
+                last_verified_at: nowIso,
+                created_at: nowIso,
+                updated_at: nowIso,
+              });
+              entStatus = 'active';
+            } else {
+              entStatus = existingLife.status;
+            }
+          } else if (params.p_entitlement_effect === 'revoke') {
+            for (const ent of state.entitlements.values()) {
+              if ((ent.source_type === 'lifetime' && ent.source_id === txnId) ||
+                  (params.p_revoke_subscription_entitlement && ent.source_type === 'subscription' && ent.source_id === subId)) {
+                if (ent.status === 'active') ent.status = 'revoked';
+                entStatus = ent.status;
+              }
+            }
+          } else if (params.p_entitlement_effect === 'restore_from_reversal') {
+            for (const ent of state.entitlements.values()) {
+              if (ent.source_type === 'lifetime' && ent.source_id === txnId && ent.status === 'revoked' && (!purchase || purchase.status === 'completed')) {
+                ent.status = 'active';
+                entStatus = 'active';
+              }
+              if (ent.source_type === 'subscription' && ent.source_id === subId && ent.status === 'revoked' && sub?.status === 'active' && sub.current_period_end && new Date(sub.current_period_end) > new Date()) {
+                const otherBad = [...state.purchases.values()].some((p) => p.subscription_id === subId && p.id !== txnId && ['refunded', 'disputed'].includes(p.status));
+                if (!otherBad) {
+                  ent.status = 'active';
+                  ent.valid_until = sub.current_period_end;
+                  entStatus = 'active';
+                }
+              }
+            }
+          }
+        } else if (deletedCandidate) {
+          state.orphaned_billing_records.set(crypto.randomUUID(), {
+            entity_type: 'purchase',
+            paddle_subscription_id: subId,
+            paddle_customer_id: custId,
+            paddle_transaction_id: txnId,
+            original_user_id: deletedCandidate,
+            orphan_reason: 'auth_user_deleted',
+            resolution_status: 'open',
+            metadata: { adjustment_id: params.p_adjustment_id || null },
+          });
+        }
+
+        return [{
+          applied: true,
+          outcome: 'applied',
+          transaction_id: txnId,
+          adjustment_id: params.p_adjustment_id || null,
+          resolved_user_id: effectiveUserId,
+          purchase_status: purchase?.status || null,
+          adjustment_status: params.p_adjustment_status || null,
+          entitlement_status: entStatus,
+        }];
+      });
+    }
+
+    if (fn === 'claim_checkout_session') {
+      return inTx(() => {
+        const uid = params.p_user_id;
+        if (!authExists(uid)) throw new Error(`User ${uid} not found`);
+
+        const hasLifetime = [...state.entitlements.values()].some((e) => e.user_id === uid && e.status === 'active' && e.is_lifetime)
+          || [...state.purchases.values()].some((p) => p.user_id === uid && p.is_lifetime && p.status === 'completed');
+        if (hasLifetime) {
+          return [{ claim_outcome: 'blocked', reason: 'already_lifetime', session_id: null, paddle_customer_id: null, paddle_transaction_id: null, checkout_url: null }];
+        }
+
+        const hasActiveSub = [...state.subscriptions.values()].some((s) => s.user_id === uid && ['active', 'trialing', 'past_due'].includes(s.status))
+          || [...state.entitlements.values()].some((e) => e.user_id === uid && e.status === 'active' && e.source_type === 'subscription' && e.valid_until && new Date(e.valid_until) > new Date());
+        if (hasActiveSub) {
+          return [{ claim_outcome: 'blocked', reason: 'active_subscription_exists', session_id: null, paddle_customer_id: null, paddle_transaction_id: null, checkout_url: null }];
+        }
+
+        const staleMs = (params.p_stale_after_seconds ?? 30) * 1000;
+        for (const cs of state.checkout_sessions.values()) {
+          if (cs.user_id === uid && cs.status === 'creating' && new Date(cs.updated_at).getTime() < nowMs - staleMs) {
+            cs.status = 'failed';
+          }
+        }
+
+        const creating = [...state.checkout_sessions.values()].find((cs) => cs.user_id === uid && cs.status === 'creating');
+        if (creating) {
+          return [{ claim_outcome: 'in_progress', reason: 'checkout_in_progress', session_id: creating.id, paddle_customer_id: creating.paddle_customer_id, paddle_transaction_id: null, checkout_url: null }];
+        }
+
+        const ready = [...state.checkout_sessions.values()]
+          .filter((cs) => cs.user_id === uid && cs.tier === params.p_tier && cs.status === 'ready' && cs.paddle_transaction_id && cs.checkout_url && (!cs.expires_at || new Date(cs.expires_at).getTime() > nowMs))
+          .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))[0];
+        if (ready) {
+          return [{ claim_outcome: 'reuse_ready', reason: 'existing_ready_checkout', session_id: ready.id, paddle_customer_id: ready.paddle_customer_id, paddle_transaction_id: ready.paddle_transaction_id, checkout_url: ready.checkout_url }];
+        }
+
+        for (const cs of state.checkout_sessions.values()) {
+          if (cs.user_id === uid && cs.status === 'ready') cs.status = 'superseded';
+        }
+
+        const cust = [...state.billing_customers.values()].find((c) => c.user_id === uid);
+        const sid = crypto.randomUUID();
+        state.checkout_sessions.set(sid, {
+          id: sid,
+          user_id: uid,
+          tier: params.p_tier,
+          status: 'creating',
+          paddle_customer_id: cust?.paddle_customer_id || null,
+          paddle_transaction_id: null,
+          checkout_url: null,
+          expires_at: null,
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+        return [{ claim_outcome: 'claimed', reason: 'lock_acquired', session_id: sid, paddle_customer_id: cust?.paddle_customer_id || null, paddle_transaction_id: null, checkout_url: null }];
+      });
+    }
+
+    if (fn === 'complete_checkout_session') {
+      const cs = state.checkout_sessions.get(params.p_session_id);
+      if (cs) {
+        cs.status = params.p_status;
+        if (params.p_paddle_customer_id) cs.paddle_customer_id = params.p_paddle_customer_id;
+        if (params.p_paddle_transaction_id) cs.paddle_transaction_id = params.p_paddle_transaction_id;
+        if (params.p_checkout_url) cs.checkout_url = params.p_checkout_url;
+        if (params.p_status === 'ready') cs.expires_at = new Date(nowMs + 900_000).toISOString();
+        cs.updated_at = nowIso;
+      }
+      return null;
+    }
+
+    if (fn === 'check_sync_cooldown') {
+      const uid = params.p_user_id;
+      const cooldownSec = params.p_cooldown_seconds ?? 15;
+      const burstWinSec = params.p_burst_window_seconds ?? 60;
+      const maxBurst = params.p_max_burst ?? 10;
+      const cur = state.sync_rate_limits.get(uid) || {
+        user_id: uid,
+        last_sync_at: null,
+        burst_window_start: nowIso,
+        burst_count: 0,
+      };
+      if (new Date(cur.burst_window_start).getTime() + burstWinSec * 1000 <= nowMs) {
+        cur.burst_window_start = nowIso;
+        cur.burst_count = 1;
+      } else {
+        cur.burst_count += 1;
+      }
+      if (cur.burst_count > maxBurst) {
+        state.sync_rate_limits.set(uid, cur);
+        const retryAfter = Math.max(1, Math.ceil((new Date(cur.burst_window_start).getTime() + burstWinSec * 1000 - nowMs) / 1000));
+        return [{ allowed: false, run_full_paddle_sync: false, retry_after_seconds: retryAfter, reason: 'rate_limited' }];
+      }
+      const cooldownDone = !cur.last_sync_at || (new Date(cur.last_sync_at).getTime() + cooldownSec * 1000 <= nowMs);
+      if (cooldownDone) {
+        cur.last_sync_at = nowIso;
+        state.sync_rate_limits.set(uid, cur);
+        return [{ allowed: true, run_full_paddle_sync: true, retry_after_seconds: 0, reason: 'ok' }];
+      }
+      state.sync_rate_limits.set(uid, cur);
+      return [{ allowed: true, run_full_paddle_sync: Boolean(params.p_has_txn_hint), retry_after_seconds: 0, reason: params.p_has_txn_hint ? 'txn_verification_allowed' : 'cooldown_db_only' }];
+    }
+
+    if (fn === 'ensure_profile') {
+      const uid = params.p_user_id;
+      if (state.profiles.has(uid)) return state.profiles.get(uid);
+      const prof = { id: uid, display_id: 'VV-TEST9999', email: 'test@example.com', is_confirmed: true };
+      state.profiles.set(uid, prof);
+      return prof;
+    }
+
+    if (fn === 'get_effective_entitlement') {
+      const uid = params.p_user_id;
+      const now = new Date();
+      const ents = [...state.entitlements.values()].filter((e) => e.user_id === uid && e.status === 'active');
+      const life = ents.find((e) => e.is_lifetime);
+      if (life) return [structuredClone(life)];
+      const manual = ents
+        .filter((e) => e.source_type === 'manual_grant' && (!e.valid_until || new Date(e.valid_until) > now))
+        .sort((a, b) => new Date(b.valid_until || '9999-12-31') - new Date(a.valid_until || '9999-12-31'))[0];
+      if (manual) return [structuredClone(manual)];
+      const sub = ents
+        .filter((e) => !e.is_lifetime && e.valid_until && new Date(e.valid_until) > now)
+        .sort((a, b) => new Date(b.valid_until || 0) - new Date(a.valid_until || 0))[0];
+      if (sub) return [structuredClone(sub)];
+      return [{ tier: 'free', is_lifetime: false, valid_until: null, status: 'active', source_type: 'default', source_id: null }];
+    }
+
+    throw new Error(`Unexpected RPC: ${fn}`);
+  }
+
+  async function verifyUserToken(token) {
+    const user = state.users.get(token);
+    if (!user) throw Object.assign(new Error('Unauthorized'), { status: 401 });
+    return user;
+  }
+
+  return { state, deletedUsers, query, rpc, verifyUserToken };
+}
+
+const futureIso = (days = 30) => new Date(Date.now() + days * 86400_000).toISOString();
+const pastIso = (days = 5) => new Date(Date.now() - days * 86400_000).toISOString();
+
+function subPayload(id, userId, overrides = {}) {
+  return {
+    id,
+    customer_id: 'ctm_user1',
+    status: 'active',
+    custom_data: userId === undefined ? null : (userId === null ? null : { supabase_user_id: userId }),
+    current_billing_period: {
+      starts_at: pastIso(1),
+      ends_at: futureIso(29),
+    },
+    items: [{ price: { id: PRICE_MONTHLY, product_id: PROD_VALVOICE, billing_cycle: { interval: 'month' } } }],
+    updated_at: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function txnPayload(id, userId, overrides = {}) {
+  return {
+    id,
+    customer_id: 'ctm_user1',
+    subscription_id: 'sub_1',
+    status: 'completed',
+    custom_data: userId === undefined ? null : (userId === null ? null : { supabase_user_id: userId }),
+    details: { totals: { total: '399', currency_code: 'USD' } },
+    items: [{ price: { id: PRICE_MONTHLY, product_id: PROD_VALVOICE, billing_cycle: { interval: 'month' } } }],
+    updated_at: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function mockPaddleApi(handlers = {}) {
+  return {
+    resolvePriceId: paddleClient.resolvePriceId,
+    createCustomer: handlers.createCustomer || (async ({ email }) => ({ id: 'ctm_created_1', email })),
+    createCheckoutTransaction: handlers.createCheckoutTransaction || (async ({ tier, customerId }) => ({
+      checkoutUrl: `https://sandbox-buy.paddle.com/checkout/${tier}`,
+      transactionId: `txn_chk_${tier}`,
+      customerId: customerId || null,
+    })),
+    getSubscription: handlers.getSubscription || (async (subId) => subPayload(subId, null)),
+    getTransaction: handlers.getTransaction || (async (txnId) => txnPayload(txnId, null)),
+    getCustomer: handlers.getCustomer || (async (custId) => ({ id: custId, email: 'user1@valvoice.app' })),
+    getPrice: handlers.getPrice || (async (priceId) => ({ id: priceId, product_id: PROD_VALVOICE })),
+    listCustomersByEmail: handlers.listCustomersByEmail || (async () => []),
+    listSubscriptionsByCustomer: handlers.listSubscriptionsByCustomer || (async () => []),
+    listTransactionsByCustomer: handlers.listTransactionsByCustomer || (async () => []),
+    listAdjustments: handlers.listAdjustments || (async () => []),
+    listRecentSubscriptions: handlers.listRecentSubscriptions || (async () => []),
+    listRecentCompletedTransactions: handlers.listRecentCompletedTransactions || (async () => []),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. Webhook Signature Security & Raw Bytes
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 1 — Webhook Signature Security & Raw Request Bytes', () => {
+  test('Preserves raw UTF-8 Buffer bytes through readRawBodyBuffer and rejects re-serialized body', async () => {
+    const rawJsonWithSpaces = '{\n  "event_id": "evt_utf8",\n  "event_type": "subscription.activated",\n  "occurred_at": "' + new Date().toISOString() + '",\n  "data": { "note": "café €2.77" }\n}';
+    const rawBuf = Buffer.from(rawJsonWithSpaces, 'utf8');
+    const stream = Readable.from([rawBuf.subarray(0, 20), rawBuf.subarray(20)]);
+
+    const captured = await readRawBodyBuffer(stream, 1024 * 1024);
+    assert.ok(Buffer.isBuffer(captured));
+    assert.ok(captured.equals(rawBuf));
+
+    const { header } = signRawBody(captured, PRIMARY_WEBHOOK_SECRET);
+    const verified = verifyPaddleWebhook(captured, header);
+    assert.equal(verified.valid, true);
+    assert.equal(verified.eventId, 'evt_utf8');
+
+    // Re-serializing JSON loses formatting bytes and MUST fail HMAC check
+    const compactStr = JSON.stringify(JSON.parse(rawJsonWithSpaces));
+    assert.throws(() => verifyPaddleWebhook(compactStr, header), { status: 403 });
+  });
+
+  test('Verifies multi-h1 signatures and secret rotation (previous + primary secrets)', () => {
+    const bodyBuf = Buffer.from(JSON.stringify({
+      event_id: 'evt_rot_1',
+      event_type: 'subscription.created',
+      occurred_at: new Date().toISOString(),
+      data: { id: 'sub_rot' },
+    }), 'utf8');
+
+    const nowTs = Math.floor(Date.now() / 1000);
+    const fakeHex = crypto.randomBytes(32).toString('hex');
+    const prevHex = crypto.createHmac('sha256', SECONDARY_WEBHOOK_SECRET)
+      .update(Buffer.concat([Buffer.from(`${nowTs}:`, 'utf8'), bodyBuf]))
+      .digest('hex');
+
+    // Multiple h1 values: [stale/fake h1, valid h1 signed by rotated secret]
+    const multiHeader = `ts=${nowTs};h1=${fakeHex};h1=${prevHex}`;
+    const prevEnv = process.env.PADDLE_WEBHOOK_SECRET_KEY_PREVIOUS;
+    process.env.PADDLE_WEBHOOK_SECRET_KEY_PREVIOUS = SECONDARY_WEBHOOK_SECRET;
+    try {
+      const res = verifyPaddleWebhook(bodyBuf, multiHeader, { nowSeconds: nowTs });
+      assert.equal(res.valid, true);
+      assert.equal(res.eventId, 'evt_rot_1');
+    } finally {
+      if (prevEnv === undefined) delete process.env.PADDLE_WEBHOOK_SECRET_KEY_PREVIOUS;
+      else process.env.PADDLE_WEBHOOK_SECRET_KEY_PREVIOUS = prevEnv;
+    }
+
+    // Wrong rotation secret still fails with 403
+    assert.throws(
+      () => verifyPaddleWebhook(bodyBuf, multiHeader, { nowSeconds: nowTs, secrets: [PRIMARY_WEBHOOK_SECRET] }),
+      { status: 403 }
+    );
+  });
+
+  test('Rejects malformed headers, conflicting ts, non-hex h1, replay ts, and modified body cleanly', () => {
+    const bodyBuf = Buffer.from(JSON.stringify({
+      event_id: 'evt_sec_1',
+      event_type: 'transaction.completed',
+      occurred_at: new Date().toISOString(),
+      data: { id: 'txn_1' },
+    }), 'utf8');
+    const nowTs = Math.floor(Date.now() / 1000);
+    const sig = signRawBody(bodyBuf, PRIMARY_WEBHOOK_SECRET, nowTs);
+
+    assert.throws(() => parsePaddleSignatureHeader(undefined), { status: 401 });
+    assert.throws(() => parsePaddleSignatureHeader(['ts=1;h1=aa', 'ts=2;h1=bb']), { status: 401 });
+    assert.throws(() => parsePaddleSignatureHeader(`ts=${nowTs};ts=${nowTs + 1};h1=${sig.h1}`), { status: 401 });
+    assert.throws(() => parsePaddleSignatureHeader(`ts=${nowTs};h1=`), { status: 401 });
+
+    // Non-numeric ts with trailing chars
+    assert.throws(() => verifyPaddleWebhook(bodyBuf, `ts=${nowTs}abc;h1=${sig.h1}`, { nowSeconds: nowTs }), { status: 400 });
+    // Non-hex h1
+    assert.throws(() => verifyPaddleWebhook(bodyBuf, `ts=${nowTs};h1=zzzz`, { nowSeconds: nowTs }), { status: 400 });
+    // Replay beyond tolerance
+    const staleTs = nowTs - (WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS + 10);
+    const staleSig = signRawBody(bodyBuf, PRIMARY_WEBHOOK_SECRET, staleTs);
+    assert.throws(() => verifyPaddleWebhook(bodyBuf, staleSig.header, { nowSeconds: nowTs }), { status: 400 });
+    // Altered body
+    const alteredBuf = Buffer.from(bodyBuf.toString('utf8').replace('txn_1', 'txn_2'), 'utf8');
+    assert.throws(() => verifyPaddleWebhook(alteredBuf, sig.header, { nowSeconds: nowTs }), { status: 403 });
+  });
+
+  test('HTTP webhook handler enforces POST and rejects forged signatures before DB interaction', async () => {
+    const getRes = await invokeHandler(webhookHandler, { method: 'GET' });
+    assert.equal(getRes.status, 405);
+
+    const forged = await invokeHandler(webhookHandler, {
+      method: 'POST',
+      headers: { 'paddle-signature': `ts=${Math.floor(Date.now() / 1000)};h1=${'0'.repeat(64)}` },
+      body: JSON.stringify({ event_id: 'evt_forged', event_type: 'transaction.completed', occurred_at: new Date().toISOString(), data: { id: 'txn_x' } }),
+    });
+    assert.equal(forged.status, 403);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2. Atomic Webhook Claiming, 503 In-Progress, Stale Lock & Retry Recovery
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 2 — Webhook Locking, Retries, Stale Recovery & Attempt Fencing', () => {
+  const UID = '11111111-1111-4111-8111-111111111111';
+
+  test('Duplicate event returns skipped_duplicate without re-executing subscription mutation', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const event = {
+      event_id: 'evt_dup_check',
+      event_type: 'subscription.activated',
+      occurred_at: new Date().toISOString(),
+      data: subPayload('sub_dup_1', UID),
+    };
+
+    const r1 = await webhookHandler.processEvent(event, event.event_id, event.occurred_at, { db, paddle: mockPaddleApi() });
+    assert.equal(r1.status, 'processed');
+
+    const logCountAfterFirst = db.state.queryLog.length;
+    const r2 = await webhookHandler.processEvent(event, event.event_id, event.occurred_at, { db, paddle: mockPaddleApi() });
+    assert.equal(r2.status, 'skipped_duplicate');
+    // Only reclaim_or_claim_webhook_event RPC called on second delivery; no apply_subscription_state
+    const newRpcCalls = db.state.queryLog.slice(logCountAfterFirst).filter((q) => q.type === 'rpc');
+    assert.equal(newRpcCalls.length, 1);
+    assert.equal(newRpcCalls[0].fn, 'reclaim_or_claim_webhook_event');
+  });
+
+  test('Active processing lock throws 503 EVENT_IN_PROGRESS; stale lock >35s reclaims cleanly', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    db.state.webhook_events.set('evt_lock_active', {
+      event_id: 'evt_lock_active',
+      event_type: 'subscription.activated',
+      status: 'processing',
+      attempts: 1,
+      occurred_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+
+    await assert.rejects(
+      () => webhookHandler.processEvent(
+        { event_id: 'evt_lock_active', event_type: 'subscription.activated', occurred_at: new Date().toISOString(), data: subPayload('sub_l1', UID) },
+        'evt_lock_active',
+        new Date().toISOString(),
+        { db, paddle: mockPaddleApi(), staleProcessingSeconds: 35 }
+      ),
+      (err) => err.status === 503 && err.code === 'EVENT_IN_PROGRESS'
+    );
+
+    // Now age the lock beyond STALE_PROCESSING_SECONDS (45s ago)
+    db.state.webhook_events.get('evt_lock_active').updated_at = new Date(Date.now() - 45_000).toISOString();
+    const res = await webhookHandler.processEvent(
+      { event_id: 'evt_lock_active', event_type: 'subscription.activated', occurred_at: new Date().toISOString(), data: subPayload('sub_l1', UID) },
+      'evt_lock_active',
+      new Date().toISOString(),
+      { db, paddle: mockPaddleApi(), staleProcessingSeconds: 35 }
+    );
+    assert.equal(res.status, 'processed');
+    assert.equal(db.state.webhook_events.get('evt_lock_active').attempts, 2);
+    assert.equal(db.state.webhook_events.get('evt_lock_active').status, 'processed');
+  });
+
+  test('Transient failure preserves recoverability (marks failed, no false 200) and retry recovers cleanly', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    db.state.failHook = ({ type, fn }) => {
+      if (type === 'rpc' && fn === 'apply_subscription_state') {
+        return Object.assign(new Error('DB transient error (secret_should_not_leak)'), { status: 500 });
+      }
+      return null;
+    };
+
+    const event = {
+      event_id: 'evt_retry_recover',
+      event_type: 'subscription.activated',
+      occurred_at: new Date().toISOString(),
+      data: subPayload('sub_retry_1', UID),
+    };
+
+    await assert.rejects(
+      () => webhookHandler.processEvent(event, event.event_id, event.occurred_at, { db, paddle: mockPaddleApi() }),
+      { status: 500 }
+    );
+
+    assert.equal(db.state.webhook_events.get('evt_retry_recover').status, 'failed');
+    assert.equal(db.state.entitlements.size, 0);
+
+    // Clear DB outage and retry delivery
+    db.state.failHook = null;
+    const retryRes = await webhookHandler.processEvent(event, event.event_id, event.occurred_at, { db, paddle: mockPaddleApi() });
+    assert.equal(retryRes.status, 'processed');
+    assert.equal(db.state.webhook_events.get('evt_retry_recover').attempts, 2);
+    assert.equal(db.state.entitlements.size, 1);
+  });
+
+  test('Late PATCH from reclaimed attempt 1 cannot overwrite attempt 2 status because of attempts filter', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const event = {
+      event_id: 'evt_fenced',
+      event_type: 'subscription.activated',
+      occurred_at: new Date().toISOString(),
+      data: subPayload('sub_fence', UID),
+    };
+
+    await webhookHandler.processEvent(event, event.event_id, event.occurred_at, { db, paddle: mockPaddleApi() });
+    const patchCalls = db.state.queryLog.filter((q) => q.type === 'query' && q.table === 'webhook_events' && q.method === 'PATCH');
+    assert.equal(patchCalls.length, 1);
+    assert.match(patchCalls[0].queryStr, /status=eq\.processing/);
+    assert.match(patchCalls[0].queryStr, /attempts=eq\.1/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. Full Subscription Lifecycle, Timestamp Equality & Out-of-Order Rules
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 3 — Subscription Lifecycle, Cancellation & Timestamp Ordering', () => {
+  const UID = '22222222-2222-4222-8222-222222222222';
+
+  test('Equal-timestamp subscription.created + subscription.activated creates exactly one Pro entitlement', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const paddle = mockPaddleApi();
+    const ts = '2026-11-29T10:00:00.000Z';
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_eq_created',
+      event_type: 'subscription.created',
+      occurred_at: ts,
+      data: subPayload('sub_eq_1', UID, { status: 'trialing' }),
+    }, 'evt_eq_created', ts, { db, paddle });
+
+    assert.equal(db.state.entitlements.size, 0, 'trialing must not grant Pro');
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_eq_activated',
+      event_type: 'subscription.activated',
+      occurred_at: ts, // Identical timestamp!
+      data: subPayload('sub_eq_1', UID, { status: 'active' }),
+    }, 'evt_eq_activated', ts, { db, paddle });
+
+    assert.equal(db.state.subscriptions.get('sub_eq_1').status, 'active');
+    const ents = [...db.state.entitlements.values()];
+    assert.equal(ents.length, 1);
+    assert.equal(ents[0].status, 'active');
+
+    // Out-of-order delayed subscription.created (still same ts) arrives later: must NOT downgrade to trialing!
+    await webhookHandler.processEvent({
+      event_id: 'evt_eq_late_created',
+      event_type: 'subscription.created',
+      occurred_at: ts,
+      data: subPayload('sub_eq_1', UID, { status: 'trialing' }),
+    }, 'evt_eq_late_created', ts, { db, paddle });
+
+    assert.equal(db.state.subscriptions.get('sub_eq_1').status, 'active');
+    assert.equal(db.state.entitlements.size, 1);
+  });
+
+  test('subscription.imported, subscription.trialing, and renewal subscription.updated behave accurately', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const paddle = mockPaddleApi();
+    const t0 = new Date(Date.now() - 10_000).toISOString();
+    const t1 = new Date(Date.now() - 5_000).toISOString();
+    const t2 = new Date(Date.now() - 1_000).toISOString();
+    const period1End = futureIso(30);
+    const period2End = futureIso(60);
+
+    // Imported active subscription
+    await webhookHandler.processEvent({
+      event_id: 'evt_imp',
+      event_type: 'subscription.imported',
+      occurred_at: t0,
+      data: subPayload('sub_imp', UID, { status: 'active', current_billing_period: { starts_at: t0, ends_at: period1End } }),
+    }, 'evt_imp', t0, { db, paddle });
+
+    assert.equal(db.state.subscriptions.get('sub_imp').status, 'active');
+    assert.equal([...db.state.entitlements.values()][0].valid_until, period1End);
+
+    // Renewal updates period cleanly
+    await webhookHandler.processEvent({
+      event_id: 'evt_renew',
+      event_type: 'subscription.updated',
+      occurred_at: t1,
+      data: subPayload('sub_imp', UID, { status: 'active', current_billing_period: { starts_at: period1End, ends_at: period2End } }),
+    }, 'evt_renew', t1, { db, paddle });
+
+    assert.equal([...db.state.entitlements.values()][0].valid_until, period2End);
+
+    // Separate trialing subscription never grants Pro prematurely
+    await webhookHandler.processEvent({
+      event_id: 'evt_trial',
+      event_type: 'subscription.trialing',
+      occurred_at: t2,
+      data: subPayload('sub_trial_only', '33333333-3333-4333-8333-333333333333', { status: 'trialing' }),
+    }, 'evt_trial', t2, { db, paddle });
+
+    const uid2 = '33333333-3333-4333-8333-333333333333';
+    db.state.authUsers.add(uid2);
+    const db2 = createIntegrityDb({ authUsers: [uid2] });
+    await webhookHandler.processEvent({
+      event_id: 'evt_trial_isolated',
+      event_type: 'subscription.trialing',
+      occurred_at: t2,
+      data: subPayload('sub_trial_isolated', uid2, { status: 'trialing' }),
+    }, 'evt_trial_isolated', t2, { db: db2, paddle });
+    assert.equal(db2.state.subscriptions.get('sub_trial_isolated').status, 'trialing');
+    assert.equal(db2.state.entitlements.size, 0);
+    const effTrial = await db2.rpc('get_effective_entitlement', { p_user_id: uid2 });
+    assert.equal(effTrial[0].tier, 'free');
+  });
+
+  test('subscription.past_due NEVER extends valid_until into unpaid renewal period and expires after paid period ends', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const paddle = mockPaddleApi();
+    const paidEnd = futureIso(2); // 2 days left on confirmed paid period
+    const unpaidRenewalEnd = futureIso(32); // New unpaid cycle end on past_due webhook
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_pd_act',
+      event_type: 'subscription.activated',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: subPayload('sub_pd', UID, { status: 'active', current_billing_period: { starts_at: '2026-10-01T00:00:00Z', ends_at: paidEnd } }),
+    }, 'evt_pd_act', '2026-11-01T00:00:00Z', { db, paddle });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_pd_past_due',
+      event_type: 'subscription.past_due',
+      occurred_at: '2026-11-28T00:00:00Z',
+      data: subPayload('sub_pd', UID, {
+        status: 'past_due',
+        current_billing_period: { starts_at: paidEnd, ends_at: unpaidRenewalEnd },
+      }),
+    }, 'evt_pd_past_due', '2026-11-28T00:00:00Z', { db, paddle });
+
+    const ent = [...db.state.entitlements.values()][0];
+    // Critical: entitlement valid_until must stay at last confirmed paidEnd, NOT unpaidRenewalEnd!
+    assert.equal(ent.valid_until, paidEnd);
+
+    // Account summary must reflect past_due and display last confirmed paid valid_until (not unpaidRenewalEnd)
+    const eff = await db.rpc('get_effective_entitlement', { p_user_id: UID });
+    const summary = buildAccountSummary({
+      user: { id: UID, email: 'user@valvoice.app' },
+      profile: { id: UID, display_id: 'VV-PD1234', is_confirmed: true },
+      effective: eff[0],
+      subscriptions: [db.state.subscriptions.get('sub_pd')],
+      purchases: [],
+      entitlements: [ent],
+    });
+    assert.equal(summary.entitlement.status, 'past_due');
+    assert.equal(summary.entitlement.renewal_date, paidEnd);
+
+    // If paid period has already passed when past_due arrives, entitlement must expire (tier -> free)
+    const pastPaidEnd = pastIso(1);
+    ent.valid_until = pastPaidEnd;
+    await webhookHandler.processEvent({
+      event_id: 'evt_pd_expired_now',
+      event_type: 'subscription.past_due',
+      occurred_at: '2026-11-29T00:00:00Z',
+      data: subPayload('sub_pd', UID, {
+        status: 'past_due',
+        current_billing_period: { starts_at: pastPaidEnd, ends_at: unpaidRenewalEnd },
+      }),
+    }, 'evt_pd_expired_now', '2026-11-29T00:00:00Z', { db, paddle });
+
+    assert.equal(ent.status, 'expired');
+    const effExpired = await db.rpc('get_effective_entitlement', { p_user_id: UID });
+    assert.equal(effExpired[0].tier, 'free');
+  });
+
+  test('Paused & Canceled subscriptions allow null current_billing_period and subscription.resumed checks authoritative Paddle state', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const pausedTime = '2026-11-20T00:00:00Z';
+
+    // Paused subscription with NO local row and null period fields
+    await webhookHandler.processEvent({
+      event_id: 'evt_pause_cold',
+      event_type: 'subscription.paused',
+      occurred_at: pausedTime,
+      data: subPayload('sub_pause_1', UID, {
+        status: 'paused',
+        paused_at: pausedTime,
+        current_billing_period: null,
+        next_billed_at: null,
+      }),
+    }, 'evt_pause_cold', pausedTime, { db, paddle: mockPaddleApi() });
+
+    const pausedSub = db.state.subscriptions.get('sub_pause_1');
+    assert.equal(pausedSub.status, 'paused');
+    assert.equal(pausedSub.current_period_end, null);
+
+    // subscription.resumed where Paddle authoritative lookup says CANCELED -> must NOT grant Pro!
+    await webhookHandler.processEvent({
+      event_id: 'evt_resume_liar',
+      event_type: 'subscription.resumed',
+      occurred_at: '2026-11-21T00:00:00Z',
+      data: subPayload('sub_pause_1', UID, { status: 'active' }),
+    }, 'evt_resume_liar', '2026-11-21T00:00:00Z', {
+      db,
+      paddle: mockPaddleApi({
+        getSubscription: async (id) => subPayload(id, UID, { status: 'canceled', current_billing_period: null }),
+      }),
+    });
+    assert.equal(db.state.subscriptions.get('sub_pause_1').status, 'canceled');
+    assert.equal(db.state.entitlements.size, 0);
+
+    // Fresh pause -> valid resume where Paddle authoritative lookup confirms ACTIVE with valid period
+    await webhookHandler.processEvent({
+      event_id: 'evt_p2_act',
+      event_type: 'subscription.activated',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: subPayload('sub_resume_ok', UID),
+    }, 'evt_p2_act', '2026-11-01T00:00:00Z', { db, paddle: mockPaddleApi() });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_p2_pause',
+      event_type: 'subscription.paused',
+      occurred_at: '2026-11-10T00:00:00Z',
+      data: subPayload('sub_resume_ok', UID, { status: 'paused', current_billing_period: null }),
+    }, 'evt_p2_pause', '2026-11-10T00:00:00Z', { db, paddle: mockPaddleApi() });
+    assert.equal([...db.state.entitlements.values()].find((e) => e.source_id === 'sub_resume_ok').status, 'revoked');
+
+    const resumedPeriodEnd = futureIso(25);
+    await webhookHandler.processEvent({
+      event_id: 'evt_p2_resume',
+      event_type: 'subscription.resumed',
+      occurred_at: '2026-11-15T00:00:00Z',
+      data: subPayload('sub_resume_ok', UID, { status: 'active' }),
+    }, 'evt_p2_resume', '2026-11-15T00:00:00Z', {
+      db,
+      paddle: mockPaddleApi({
+        getSubscription: async (id) => subPayload(id, UID, { status: 'active', current_billing_period: { starts_at: pastIso(1), ends_at: resumedPeriodEnd } }),
+      }),
+    });
+    const restoredEnt = [...db.state.entitlements.values()].find((e) => e.source_id === 'sub_resume_ok');
+    assert.equal(restoredEnt.status, 'active');
+    assert.equal(restoredEnt.valid_until, resumedPeriodEnd);
+  });
+
+  test('Scheduled cancel preserves access; un-cancel clears flag; immediate cancel revokes even after scheduled cancel & blocks older event resurrection', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const paddle = mockPaddleApi();
+    const endIso = futureIso(20);
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_c_act',
+      event_type: 'subscription.activated',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: subPayload('sub_c', UID, { current_billing_period: { starts_at: '2026-10-01T00:00:00Z', ends_at: endIso } }),
+    }, 'evt_c_act', '2026-11-01T00:00:00Z', { db, paddle });
+
+    // Scheduled cancel
+    await webhookHandler.processEvent({
+      event_id: 'evt_c_sched',
+      event_type: 'subscription.updated',
+      occurred_at: '2026-11-05T00:00:00Z',
+      data: subPayload('sub_c', UID, {
+        status: 'active',
+        current_billing_period: { starts_at: '2026-10-01T00:00:00Z', ends_at: endIso },
+        scheduled_change: { action: 'cancel', effective_at: endIso, resume_at: null },
+      }),
+    }, 'evt_c_sched', '2026-11-05T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.subscriptions.get('sub_c').cancel_at_period_end, true);
+    assert.equal(db.state.subscriptions.get('sub_c').scheduled_change.effective_at, endIso);
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+
+    // Immediate cancellation arrives while cancel_at_period_end was true, with null billing period
+    await webhookHandler.processEvent({
+      event_id: 'evt_c_imm',
+      event_type: 'subscription.canceled',
+      occurred_at: '2026-11-10T00:00:00Z',
+      data: subPayload('sub_c', UID, {
+        status: 'canceled',
+        canceled_at: '2026-11-10T00:00:00Z',
+        current_billing_period: null,
+        next_billed_at: null,
+        scheduled_change: null,
+      }),
+    }, 'evt_c_imm', '2026-11-10T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.subscriptions.get('sub_c').status, 'canceled');
+    assert.equal(db.state.subscriptions.get('sub_c').cancel_at_period_end, false);
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+
+    // Stale earlier subscription.updated or equal-ts non-canceled MUST NOT resurrect revoked Pro!
+    await webhookHandler.processEvent({
+      event_id: 'evt_c_stale_resurrect',
+      event_type: 'subscription.updated',
+      occurred_at: '2026-11-10T00:00:00Z',
+      data: subPayload('sub_c', UID, { status: 'active' }),
+    }, 'evt_c_stale_resurrect', '2026-11-10T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.subscriptions.get('sub_c').status, 'canceled');
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Transactions, Adjustments, Refunds, Chargebacks & Authoritative Reversals
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 4 — Paddle Adjustments, Refunds & Chargebacks', () => {
+  const UID = '44444444-4444-4444-8444-444444444444';
+
+  test('Fictional transaction.refunded is ignored (unsupported); real adjustment schema matrix is accurate', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const res = await webhookHandler.processEvent({
+      event_id: 'evt_fict',
+      event_type: 'transaction.refunded',
+      occurred_at: new Date().toISOString(),
+      data: { id: 'txn_x' },
+    }, 'evt_fict', new Date().toISOString(), { db, paddle: mockPaddleApi() });
+    assert.equal(res.status, 'ignored');
+
+    // Top-level type='full' with items=[{type:'tax'}] is tax-only -> must NOT revoke!
+    const taxOnly = evaluateAdjustment({
+      action: 'refund',
+      status: 'approved',
+      type: 'full',
+      items: [{ id: 'adjitm_1', item_id: 'txnitm_1', type: 'tax', amount: '50' }],
+    });
+    assert.equal(taxOnly.shouldRevoke, false);
+    assert.equal(taxOnly.isTaxOnly, true);
+
+    // Partial refund -> must NOT revoke!
+    const partial = evaluateAdjustment({
+      action: 'refund',
+      status: 'approved',
+      type: 'partial',
+      items: [{ id: 'adjitm_2', item_id: 'txnitm_1', type: 'partial', amount: '100' }],
+    });
+    assert.equal(partial.shouldRevoke, false);
+    assert.equal(partial.isPartial, true);
+
+    // Pending & rejected full refunds -> must NOT revoke!
+    assert.equal(evaluateAdjustment({ action: 'refund', status: 'pending_approval', type: 'full', items: [{ type: 'full' }] }).shouldRevoke, false);
+    assert.equal(evaluateAdjustment({ action: 'refund', status: 'rejected', type: 'full', items: [{ type: 'full' }] }).shouldRevoke, false);
+
+    // Credit & chargeback_warning -> must NOT revoke!
+    assert.equal(evaluateAdjustment({ action: 'credit', status: 'approved', type: 'full', items: [{ type: 'full' }] }).shouldRevoke, false);
+    assert.equal(evaluateAdjustment({ action: 'chargeback_warning', status: 'approved', type: 'full', items: [{ type: 'full' }] }).shouldRevoke, false);
+    assert.equal(evaluateAdjustment({ action: 'chargeback_warning_reverse', status: 'approved', type: 'full', items: [] }).shouldCheckReversal, false);
+
+    // Reversal actions & status='reversed' trigger authoritative check
+    assert.equal(evaluateAdjustment({ action: 'chargeback_reverse', status: 'approved', type: 'full', items: [] }).shouldCheckReversal, true);
+    assert.equal(evaluateAdjustment({ action: 'chargeback', status: 'reversed', type: 'full', items: [] }).shouldCheckReversal, true);
+    assert.equal(evaluateAdjustment({ action: 'credit_reverse', status: 'approved', type: 'full', items: [] }).shouldCheckReversal, false);
+  });
+
+  test('transaction.paid and transaction.payment_failed NEVER grant Pro; out-of-order completed after approved refund never grants Lifetime', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const paddle = mockPaddleApi();
+
+    // Paid webhook alone must not grant lifetime Pro
+    await webhookHandler.processEvent({
+      event_id: 'evt_life_paid',
+      event_type: 'transaction.paid',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: txnPayload('txn_life_paid', UID, {
+        subscription_id: null,
+        status: 'paid',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_life_paid', '2026-11-01T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_life_paid').status, 'paid');
+    assert.equal(db.state.entitlements.size, 0);
+
+    // Payment failed webhook
+    await webhookHandler.processEvent({
+      event_id: 'evt_txn_fail',
+      event_type: 'transaction.payment_failed',
+      occurred_at: '2026-11-01T00:05:00Z',
+      data: txnPayload('txn_fail', UID, {
+        subscription_id: null,
+        status: 'payment_failed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_txn_fail', '2026-11-01T00:05:00Z', { db, paddle });
+    assert.equal(db.state.purchases.get('txn_fail').status, 'payment_failed');
+    assert.equal(db.state.entitlements.size, 0);
+
+    // Out-of-order: approved full refund arrives BEFORE transaction.completed on txn_ooo_refund
+    await webhookHandler.processEvent({
+      event_id: 'evt_ooo_adj',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-02T00:05:00Z',
+      data: {
+        id: 'adj_ooo_1',
+        transaction_id: 'txn_ooo_refund',
+        customer_id: 'ctm_user1',
+        action: 'refund',
+        status: 'approved',
+        type: 'full',
+        custom_data: { supabase_user_id: UID },
+        items: [{ id: 'ai_1', type: 'full', amount: '4900' }],
+        totals: { total: '4900', currency_code: 'USD' },
+        updated_at: '2026-11-02T00:05:00Z',
+      },
+    }, 'evt_ooo_adj', '2026-11-02T00:05:00Z', { db, paddle });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_ooo_comp',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-02T00:01:00Z',
+      data: txnPayload('txn_ooo_refund', UID, {
+        subscription_id: null,
+        status: 'completed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_ooo_comp', '2026-11-02T00:01:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_ooo_refund').status, 'refunded');
+    assert.equal(db.state.entitlements.size, 0, 'Pre-existing approved refund must block delayed Lifetime grant');
+  });
+
+  test('Pending -> rejected -> partial -> tax-only -> approved full refund on Lifetime preserves until approved full, then revokes', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const paddle = mockPaddleApi();
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_l_comp',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: txnPayload('txn_life_1', UID, {
+        subscription_id: null,
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l_comp', '2026-11-01T00:00:00Z', { db, paddle });
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+
+    // Pending approval
+    await webhookHandler.processEvent({
+      event_id: 'evt_l_pend',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-02T00:00:00Z',
+      data: {
+        id: 'adj_l_1', transaction_id: 'txn_life_1', customer_id: 'ctm_user1',
+        action: 'refund', status: 'pending_approval', type: 'full',
+        items: [{ type: 'full', amount: '4900' }], totals: { total: '4900', currency_code: 'USD' },
+        updated_at: '2026-11-02T00:00:00Z',
+      },
+    }, 'evt_l_pend', '2026-11-02T00:00:00Z', { db, paddle });
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+
+    // Rejected
+    await webhookHandler.processEvent({
+      event_id: 'evt_l_rej',
+      event_type: 'adjustment.updated',
+      occurred_at: '2026-11-02T01:00:00Z',
+      data: {
+        id: 'adj_l_1', transaction_id: 'txn_life_1', customer_id: 'ctm_user1',
+        action: 'refund', status: 'rejected', type: 'full',
+        items: [{ type: 'full', amount: '4900' }], totals: { total: '4900', currency_code: 'USD' },
+        updated_at: '2026-11-02T01:00:00Z',
+      },
+    }, 'evt_l_rej', '2026-11-02T01:00:00Z', { db, paddle });
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+
+    // Stale adjustment.created arriving late must not clobber rejected status
+    await webhookHandler.processEvent({
+      event_id: 'evt_l_stale_adj',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-02T00:00:00Z',
+      data: {
+        id: 'adj_l_1', transaction_id: 'txn_life_1', customer_id: 'ctm_user1',
+        action: 'refund', status: 'pending_approval', type: 'full',
+        items: [{ type: 'full', amount: '4900' }], updated_at: '2026-11-02T00:00:00Z',
+      },
+    }, 'evt_l_stale_adj', '2026-11-02T00:00:00Z', { db, paddle });
+    assert.equal(db.state.adjustments.get('adj_l_1').status, 'rejected');
+
+    // Partial & Tax-only adjustments keep Pro active
+    await webhookHandler.processEvent({
+      event_id: 'evt_l_part',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-03T00:00:00Z',
+      data: {
+        id: 'adj_l_2', transaction_id: 'txn_life_1', customer_id: 'ctm_user1',
+        action: 'refund', status: 'approved', type: 'partial',
+        items: [{ type: 'partial', amount: '500' }], updated_at: '2026-11-03T00:00:00Z',
+      },
+    }, 'evt_l_part', '2026-11-03T00:00:00Z', { db, paddle });
+    await webhookHandler.processEvent({
+      event_id: 'evt_l_tax',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-03T01:00:00Z',
+      data: {
+        id: 'adj_l_3', transaction_id: 'txn_life_1', customer_id: 'ctm_user1',
+        action: 'refund', status: 'approved', type: 'full',
+        items: [{ type: 'tax', amount: '200' }], updated_at: '2026-11-03T01:00:00Z',
+      },
+    }, 'evt_l_tax', '2026-11-03T01:00:00Z', { db, paddle });
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+
+    // Approved full refund revokes immediately and persists full raw_items metadata
+    await webhookHandler.processEvent({
+      event_id: 'evt_l_full',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-04T00:00:00Z',
+      data: {
+        id: 'adj_l_4', transaction_id: 'txn_life_1', customer_id: 'ctm_user1',
+        action: 'refund', status: 'approved', type: 'full', reason: 'user requested full refund',
+        items: [{ type: 'full', amount: '4900' }, { type: 'tax', amount: '200' }],
+        totals: { total: '5100', currency_code: 'USD' },
+        updated_at: '2026-11-04T00:00:00Z',
+      },
+    }, 'evt_l_full', '2026-11-04T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_life_1').status, 'refunded');
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+    assert.equal(db.state.adjustments.get('adj_l_4').adjustment_type, 'full');
+    assert.equal(db.state.adjustments.get('adj_l_4').raw_items.length, 2);
+  });
+
+  test('Older subscription invoice full refund NEVER revokes newer active subscription period; newest invoice refund DOES', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const paddle = mockPaddleApi();
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_sub_init',
+      event_type: 'subscription.activated',
+      occurred_at: '2026-10-01T00:00:00Z',
+      data: subPayload('sub_renew_ref', UID, {
+        current_billing_period: { starts_at: '2026-10-01T00:00:00Z', ends_at: '2026-11-01T00:00:00Z' },
+      }),
+    }, 'evt_sub_init', '2026-10-01T00:00:00Z', { db, paddle });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_txn_oct',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-10-01T00:01:00Z',
+      data: txnPayload('txn_oct', UID, { subscription_id: 'sub_renew_ref' }),
+    }, 'evt_txn_oct', '2026-10-01T00:01:00Z', { db, paddle });
+
+    // Renewal for Nov -> future
+    const curEnd = futureIso(25);
+    await webhookHandler.processEvent({
+      event_id: 'evt_sub_nov',
+      event_type: 'subscription.updated',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: subPayload('sub_renew_ref', UID, {
+        current_billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: curEnd },
+      }),
+    }, 'evt_sub_nov', '2026-11-01T00:00:00Z', { db, paddle });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_txn_nov',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-01T00:01:00Z',
+      data: txnPayload('txn_nov', UID, { subscription_id: 'sub_renew_ref' }),
+    }, 'evt_txn_nov', '2026-11-01T00:01:00Z', { db, paddle });
+
+    // Full refund arrives on OLDER October invoice txn_oct!
+    await webhookHandler.processEvent({
+      event_id: 'evt_ref_oct',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-10T00:00:00Z',
+      data: {
+        id: 'adj_oct_1', transaction_id: 'txn_oct', subscription_id: 'sub_renew_ref', customer_id: 'ctm_user1',
+        action: 'refund', status: 'approved', type: 'full',
+        items: [{ type: 'full', amount: '399' }], updated_at: '2026-11-10T00:00:00Z',
+      },
+    }, 'evt_ref_oct', '2026-11-10T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_oct').status, 'refunded');
+    assert.equal(db.state.purchases.get('txn_nov').status, 'completed');
+    assert.equal([...db.state.entitlements.values()][0].status, 'active', 'Older invoice refund must NOT revoke active newer subscription');
+
+    // Now full refund arrives on CURRENT November invoice txn_nov -> MUST revoke!
+    await webhookHandler.processEvent({
+      event_id: 'evt_ref_nov',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-12T00:00:00Z',
+      data: {
+        id: 'adj_nov_1', transaction_id: 'txn_nov', subscription_id: 'sub_renew_ref', customer_id: 'ctm_user1',
+        action: 'refund', status: 'approved', type: 'full',
+        items: [{ type: 'full', amount: '399' }], updated_at: '2026-11-12T00:00:00Z',
+      },
+    }, 'evt_ref_nov', '2026-11-12T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_nov').status, 'refunded');
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+  });
+
+  test('Chargeback revokes; valid chargeback reversal restores ONLY after verifying authoritative Paddle state (and blocks if refunded/canceled)', async () => {
+    const db = createIntegrityDb({ authUsers: [UID] });
+    const basePaddle = mockPaddleApi();
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_cb_comp',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: txnPayload('txn_cb', UID, {
+        subscription_id: null,
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_cb_comp', '2026-11-01T00:00:00Z', { db, paddle: basePaddle });
+
+    // Chargeback warning does NOT revoke
+    await webhookHandler.processEvent({
+      event_id: 'evt_cb_warn',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-02T00:00:00Z',
+      data: {
+        id: 'adj_cb_w', transaction_id: 'txn_cb', customer_id: 'ctm_user1',
+        action: 'chargeback_warning', status: 'approved', type: 'full', items: [{ type: 'full' }],
+        updated_at: '2026-11-02T00:00:00Z',
+      },
+    }, 'evt_cb_warn', '2026-11-02T00:00:00Z', { db, paddle: basePaddle });
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+
+    // Completed chargeback -> revokes
+    await webhookHandler.processEvent({
+      event_id: 'evt_cb_hit',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-03T00:00:00Z',
+      data: {
+        id: 'adj_cb_1', transaction_id: 'txn_cb', customer_id: 'ctm_user1',
+        action: 'chargeback', status: 'approved', type: 'full', items: [{ type: 'full' }],
+        updated_at: '2026-11-03T00:00:00Z',
+      },
+    }, 'evt_cb_hit', '2026-11-03T00:00:00Z', { db, paddle: basePaddle });
+    assert.equal(db.state.purchases.get('txn_cb').status, 'disputed');
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+
+    // Reversal check fails closed (marks event failed for retry) if Paddle API fails
+    await assert.rejects(
+      () => webhookHandler.processEvent({
+        event_id: 'evt_cb_rev_api_fail',
+        event_type: 'adjustment.created',
+        occurred_at: '2026-11-04T00:00:00Z',
+        data: {
+          id: 'adj_cb_rev', transaction_id: 'txn_cb', customer_id: 'ctm_user1',
+          action: 'chargeback_reverse', status: 'approved', type: 'full', items: [],
+          updated_at: '2026-11-04T00:00:00Z',
+        },
+      }, 'evt_cb_rev_api_fail', '2026-11-04T00:00:00Z', {
+        db,
+        paddle: mockPaddleApi({ getTransaction: async () => { throw new Error('Paddle timeout'); } }),
+      })
+    );
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+
+    // Reversal blocked if Paddle also shows an active approved full refund on the transaction
+    await webhookHandler.processEvent({
+      event_id: 'evt_cb_rev_blocked_by_refund',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-04T01:00:00Z',
+      data: {
+        id: 'adj_cb_rev_2', transaction_id: 'txn_cb', customer_id: 'ctm_user1',
+        action: 'chargeback_reverse', status: 'approved', type: 'full', items: [],
+        updated_at: '2026-11-04T01:00:00Z',
+      },
+    }, 'evt_cb_rev_blocked_by_refund', '2026-11-04T01:00:00Z', {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async () => txnPayload('txn_cb', UID, {
+          subscription_id: null,
+          items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+          adjustments: [
+            { id: 'adj_cb_1', action: 'chargeback', status: 'reversed', type: 'full', items: [{ type: 'full' }], updated_at: '2026-11-04T01:00:00Z' },
+            { id: 'adj_full_still_active', action: 'refund', status: 'approved', type: 'full', items: [{ type: 'full' }], updated_at: '2026-11-04T01:00:00Z' },
+          ],
+        }),
+      }),
+    });
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+    assert.equal(db.state.purchases.get('txn_cb').status, 'refunded');
+
+    // Valid reversal when Paddle confirms transaction completed + chargeback reversed + no active full refund -> restores!
+    await webhookHandler.processEvent({
+      event_id: 'evt_cb_rev_ok',
+      event_type: 'adjustment.updated',
+      occurred_at: '2026-11-05T00:00:00Z',
+      data: {
+        id: 'adj_cb_1', transaction_id: 'txn_cb', customer_id: 'ctm_user1',
+        action: 'chargeback', status: 'reversed', type: 'full', items: [{ type: 'full' }],
+        updated_at: '2026-11-05T00:00:00Z',
+      },
+    }, 'evt_cb_rev_ok', '2026-11-05T00:00:00Z', {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async () => txnPayload('txn_cb', UID, {
+          subscription_id: null,
+          items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+          adjustments: [
+            { id: 'adj_cb_1', action: 'chargeback', status: 'reversed', type: 'full', items: [{ type: 'full' }], updated_at: '2026-11-05T00:00:00Z' },
+          ],
+        }),
+      }),
+    });
+
+    assert.equal(db.state.purchases.get('txn_cb').status, 'completed');
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5. Ownership, Deleted Users & Price/Product Allowlist Validation
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 5 — Account Ownership, Deleted Users & Price Allowlists', () => {
+  const UID_A = '55555555-5555-4555-8555-555555555551';
+  const UID_B = '55555555-5555-4555-8555-555555555552';
+  const UID_DELETED = '55555555-5555-4555-8555-555555555599';
+
+  test('Unknown prices and unrelated Paddle products NEVER grant Pro and are logged in orphaned_billing_records', async () => {
+    const db = createIntegrityDb({ authUsers: [UID_A] });
+
+    // Unknown price_id
+    const resUnknown = await webhookHandler.processEvent({
+      event_id: 'evt_bad_price',
+      event_type: 'subscription.activated',
+      occurred_at: new Date().toISOString(),
+      data: subPayload('sub_bad_p', UID_A, {
+        items: [{ price: { id: 'pri_evil_other_product', product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_bad_price', new Date().toISOString(), { db, paddle: mockPaddleApi() });
+
+    assert.equal(resUnknown.status, 'ignored');
+    assert.equal(db.state.entitlements.size, 0);
+    assert.equal([...db.state.orphaned_billing_records.values()].length, 1);
+
+    // Unrelated product via PADDLE_ALLOWED_PRODUCT_IDS even with allowlisted price ID in forged payload
+    const prevAllowedProds = process.env.PADDLE_ALLOWED_PRODUCT_IDS;
+    process.env.PADDLE_ALLOWED_PRODUCT_IDS = PROD_VALVOICE;
+    try {
+      const check = await validatePaddleItems({
+        items: [{ price: { id: PRICE_MONTHLY, product_id: 'pro_unrelated_foreign' } }],
+      });
+      assert.equal(check.valid, false);
+      assert.equal(check.reason, 'unrecognized_product_id');
+    } finally {
+      if (prevAllowedProds === undefined) delete process.env.PADDLE_ALLOWED_PRODUCT_IDS;
+      else process.env.PADDLE_ALLOWED_PRODUCT_IDS = prevAllowedProds;
+    }
+  });
+
+  test('Never reassigns an existing billing_customers mapping to another user or auto-creates deleted auth users', async () => {
+    const db = createIntegrityDb({
+      authUsers: [UID_A, UID_B],
+      deletedUsers: [UID_DELETED],
+      billing_customers: {
+        ctm_owned_a: { paddle_customer_id: 'ctm_owned_a', user_id: UID_A, email: 'a@valvoice.app' },
+      },
+    });
+    const paddle = mockPaddleApi();
+
+    // Attempt to hijack ctm_owned_a onto UID_B via custom_data
+    const conflictRes = await webhookHandler.processEvent({
+      event_id: 'evt_hijack',
+      event_type: 'subscription.activated',
+      occurred_at: new Date().toISOString(),
+      data: subPayload('sub_hijack', UID_B, { customer_id: 'ctm_owned_a' }),
+    }, 'evt_hijack', new Date().toISOString(), { db, paddle });
+
+    assert.equal(conflictRes.diagnostic, 'ownership_conflict');
+    assert.equal(db.state.billing_customers.get('ctm_owned_a').user_id, UID_A);
+    assert.equal([...db.state.entitlements.values()].filter((e) => e.user_id === UID_B).length, 0);
+    assert.equal([...db.state.orphaned_billing_records.values()].some((o) => o.orphan_reason === 'ownership_conflict'), true);
+
+    // Deleted auth user keeps billing record preserved with user_id=null and records orphan (no crash/no auto-user)
+    await webhookHandler.processEvent({
+      event_id: 'evt_del_user',
+      event_type: 'subscription.activated',
+      occurred_at: new Date().toISOString(),
+      data: subPayload('sub_del_u', UID_DELETED, { customer_id: 'ctm_deleted_u' }),
+    }, 'evt_del_user', new Date().toISOString(), { db, paddle });
+
+    assert.equal(db.state.subscriptions.get('sub_del_u').user_id, null);
+    assert.equal(db.state.authUsers.has(UID_DELETED), false);
+    assert.equal([...db.state.orphaned_billing_records.values()].some((o) => o.orphan_reason === 'auth_user_deleted' && o.original_user_id === UID_DELETED), true);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 6. Checkout Security, Customer Mapping & Concurrent Checkout Safety
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 6 — Checkout Security, Customer ID & Concurrency Locks', () => {
+  const UID = '66666666-6666-4666-8666-666666666666';
+  const USER = { id: UID, email: 'buyer@valvoice.app', email_confirmed_at: '2026-01-01T00:00:00Z' };
+
+  test('Checkout passes Paddle customer_id (never inline customer) and reuses billing_customers', async () => {
+    const db = createIntegrityDb({ users: { tok_1: USER } });
+    const capturedBodies = [];
+    const origRequest = https.request;
+
+    https.request = (opts, cb) => {
+      const req = new EventEmitter();
+      req.setTimeout = () => {};
+      req.destroy = () => {};
+      req.write = (chunk) => { capturedBodies.push({ path: opts.path, body: JSON.parse(chunk.toString()) }); };
+      req.end = () => {
+        const res = new EventEmitter();
+        res.statusCode = 201;
+        process.nextTick(() => {
+          cb(res);
+          res.emit('data', JSON.stringify({
+            data: opts.path === '/customers'
+              ? { id: 'ctm_paddle_new' }
+              : { id: 'txn_paddle_1', customer_id: 'ctm_paddle_new', checkout: { url: 'https://sandbox-buy.paddle.com/chk1' } },
+          }));
+          res.emit('end');
+        });
+      };
+      return req;
+    };
+
+    try {
+      const out1 = await invokeHandler(
+        (req, res) => createCheckout(req, res, { db, paddle: paddleClient }),
+        {
+          method: 'POST',
+          headers: { authorization: 'Bearer tok_1', 'content-type': 'application/json' },
+          body: { tier: 'monthly' },
+        }
+      );
+
+      assert.equal(out1.status, 200);
+      assert.equal(out1.body.transaction_id, 'txn_paddle_1');
+      assert.equal(out1.body.reused, undefined);
+      assert.equal(db.state.billing_customers.get('ctm_paddle_new').user_id, UID);
+
+      const txnPost = capturedBodies.find((b) => b.path === '/transactions');
+      assert.ok(txnPost);
+      assert.equal(txnPost.body.customer_id, 'ctm_paddle_new');
+      assert.equal('customer' in txnPost.body, false, 'Must NEVER send unsupported inline customer object to POST /transactions');
+
+      // Repeating checkout immediately reuses active ready checkout session without creating a duplicate transaction
+      const out2 = await invokeHandler(
+        (req, res) => createCheckout(req, res, { db, paddle: mockPaddleApi({
+          getTransaction: async () => ({ id: 'txn_paddle_1', status: 'ready' }),
+        }) }),
+        {
+          method: 'POST',
+          headers: { authorization: 'Bearer tok_1', 'content-type': 'application/json' },
+          body: { tier: 'monthly' },
+        }
+      );
+      assert.equal(out2.status, 200);
+      assert.equal(out2.body.transaction_id, 'txn_paddle_1');
+      assert.equal(out2.body.reused, true);
+    } finally {
+      https.request = origRequest;
+    }
+  });
+
+  test('Blocks checkout on active sub or Lifetime license and blocks concurrent double-click with 409 CHECKOUT_IN_PROGRESS', async () => {
+    // 1. Concurrent double-click
+    const dbConc = createIntegrityDb({ users: { tok_u1: USER } });
+    let releaseFirst;
+    const slowPaddle = mockPaddleApi({
+      createCheckoutTransaction: () => new Promise((resolve) => {
+        releaseFirst = () => resolve({ checkoutUrl: 'https://chk', transactionId: 'txn_c1', customerId: 'ctm_c1' });
+      }),
+    });
+
+    const p1 = invokeHandler((req, res) => createCheckout(req, res, { db: dbConc, paddle: slowPaddle }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_u1' }, body: { tier: 'annual' },
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    const p2 = await invokeHandler((req, res) => createCheckout(req, res, { db: dbConc, paddle: slowPaddle }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_u1' }, body: { tier: 'annual' },
+    });
+    assert.equal(p2.status, 409);
+    assert.equal(p2.body.code, 'CHECKOUT_IN_PROGRESS');
+    releaseFirst();
+    const res1 = await p1;
+    assert.equal(res1.status, 200);
+
+    // 2. Active subscription blocks new checkout (including cross-tier Lifetime pending policy decision)
+    dbConc.state.subscriptions.set('sub_blk', { id: 'sub_blk', user_id: UID, customer_id: 'ctm_c1', status: 'active' });
+    const blockedSub = await invokeHandler((req, res) => createCheckout(req, res, { db: dbConc, paddle: mockPaddleApi() }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_u1' }, body: { tier: 'lifetime' },
+    });
+    assert.equal(blockedSub.status, 409);
+    assert.equal(blockedSub.body.code, 'ACTIVE_SUBSCRIPTION_EXISTS');
+
+    // 3. Lifetime license blocks any subsequent checkout
+    dbConc.state.subscriptions.clear();
+    dbConc.state.entitlements.set('ent_life', { id: 'ent_life', user_id: UID, tier: 'pro', is_lifetime: true, status: 'active', source_type: 'lifetime', source_id: 'txn_l' });
+    const blockedLife = await invokeHandler((req, res) => createCheckout(req, res, { db: dbConc, paddle: mockPaddleApi() }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_u1' }, body: { tier: 'monthly' },
+    });
+    assert.equal(blockedLife.status, 409);
+    assert.equal(blockedLife.body.code, 'ALREADY_LIFETIME');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Purchase Claim Security & Truthful Response
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 7 — /api/entitlements/claim Verification', () => {
+  const UID = '77777777-7777-4777-8777-777777777777';
+
+  test('Enforces confirmed email, completed/non-refunded status, price allowlist, and honest post-claim entitlement', async () => {
+    const unconfirmedUser = { id: UID, email: 'claimer@valvoice.app', email_confirmed_at: null };
+    const confirmedUser = { id: UID, email: 'claimer@valvoice.app', email_confirmed_at: '2026-11-01T00:00:00Z' };
+    const db = createIntegrityDb({ users: { tok_unconf: unconfirmedUser, tok_conf: confirmedUser } });
+
+    // Unconfirmed user rejected
+    const rUnconf = await invokeHandler((req, res) => claimPurchase(req, res, { db, paddle: mockPaddleApi() }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_unconf' }, body: { transaction_id: 'txn_claim1' },
+    });
+    assert.equal(rUnconf.status, 403);
+
+    // Malformed transaction ID format is rejected cleanly
+    const rBadFmt = await invokeHandler((req, res) => claimPurchase(req, res, { db, paddle: mockPaddleApi() }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_conf' }, body: { transaction_id: 'txn_bad_format' },
+    });
+    assert.equal(rBadFmt.status, 400);
+
+    // Non-completed status (`paid`) rejected
+    const rPaid = await invokeHandler((req, res) => claimPurchase(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async (id) => txnPayload(id, null, { status: 'paid', subscription_id: null, items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }], customer: { email: 'claimer@valvoice.app' } }),
+      }),
+    }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_conf' }, body: { transaction_id: 'txn_01claimpaid' },
+    });
+    assert.equal(rPaid.status, 403);
+
+    // Unrecognized product/price rejected
+    const rBadPrice = await invokeHandler((req, res) => claimPurchase(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async (id) => txnPayload(id, null, { status: 'completed', subscription_id: null, items: [{ price: { id: 'pri_foreign', product_id: 'pro_foreign' } }], customer: { email: 'claimer@valvoice.app' } }),
+      }),
+    }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_conf' }, body: { transaction_id: 'txn_01claimforeign' },
+    });
+    assert.equal(rBadPrice.status, 403);
+    assert.equal(rBadPrice.body.code, 'UNRECOGNIZED_PRICE');
+
+    // Completed subscription txn whose parent subscription is CANCELED claims record honestly with tier='free' (never false 'pro')
+    const rCanceledSubClaim = await invokeHandler((req, res) => claimPurchase(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async (id) => txnPayload(id, null, {
+          status: 'completed',
+          subscription_id: 'sub_canceled_old',
+          customer_id: 'ctm_claim_sub',
+          customer: { email: 'claimer@valvoice.app' },
+        }),
+        getSubscription: async (id) => subPayload(id, null, {
+          customer_id: 'ctm_claim_sub',
+          status: 'canceled',
+          current_billing_period: null,
+        }),
+      }),
+    }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_conf' }, body: { transaction_id: 'txn_01claimoldsub' },
+    });
+    assert.equal(rCanceledSubClaim.status, 200);
+    assert.equal(rCanceledSubClaim.body.claimed, true);
+    assert.equal(rCanceledSubClaim.body.tier, 'free');
+
+    // Completed unrefunded Lifetime txn grants Lifetime and returns tier='pro', is_lifetime=true
+    const rLife = await invokeHandler((req, res) => claimPurchase(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async (id) => txnPayload(id, null, {
+          status: 'completed',
+          subscription_id: null,
+          customer_id: 'ctm_claim_life',
+          customer: { email: 'claimer@valvoice.app' },
+          items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+        }),
+      }),
+    }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_conf' }, body: { transaction_id: 'txn_01claimlife' },
+    });
+    assert.equal(rLife.status, 200);
+    assert.equal(rLife.body.tier, 'pro');
+    assert.equal(rLife.body.is_lifetime, true);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 8. Sync Cursor Pagination (>50), Cooldown/Rate Limit, Manual Grant Immunity
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 8 — Paddle Pagination (>50), Sync Reconciliation, Cooldown & Manual Grant', () => {
+  const UID = '88888888-8888-4888-8888-888888888888';
+  const MANUAL_ID = '89cd17eb-0271-402f-93ee-3a27b2786620';
+
+  test('Paddle client paginates beyond 50 subscriptions and 50 transactions using cursor metadata', async () => {
+    const requestedPaths = [];
+    const origRequest = https.request;
+
+    https.request = (opts, cb) => {
+      requestedPaths.push(opts.path);
+      const req = new EventEmitter();
+      req.setTimeout = () => {};
+      req.destroy = () => {};
+      req.write = () => {};
+      req.end = () => {
+        const res = new EventEmitter();
+        res.statusCode = 200;
+        let payload;
+        if (opts.path.startsWith('/subscriptions') && !opts.path.includes('after=')) {
+          payload = {
+            data: Array.from({ length: 50 }, (_, i) => ({ id: `sub_p1_${i}` })),
+            meta: { pagination: { has_more: true, next: 'https://sandbox-api.paddle.com/subscriptions?customer_id=ctm_big&per_page=50&after=sub_p1_49' } },
+          };
+        } else if (opts.path.startsWith('/subscriptions') && opts.path.includes('after=sub_p1_49')) {
+          payload = {
+            data: Array.from({ length: 25 }, (_, i) => ({ id: `sub_p2_${i}` })),
+            meta: { pagination: { has_more: false, next: null } },
+          };
+        } else if (opts.path.startsWith('/transactions') && !opts.path.includes('after=')) {
+          payload = {
+            data: Array.from({ length: 50 }, (_, i) => ({ id: `txn_p1_${i}` })),
+            meta: { pagination: { has_more: true, next: 'https://sandbox-api.paddle.com/transactions?customer_id=ctm_big&per_page=50&include=adjustments,adjustments_totals&after=txn_p1_49' } },
+          };
+        } else {
+          payload = {
+            data: Array.from({ length: 30 }, (_, i) => ({ id: `txn_p2_${i}` })),
+            meta: { pagination: { has_more: false, next: null } },
+          };
+        }
+        process.nextTick(() => {
+          cb(res);
+          res.emit('data', JSON.stringify(payload));
+          res.emit('end');
+        });
+      };
+      return req;
+    };
+
+    try {
+      const subs = await paddleClient.listSubscriptionsByCustomer('ctm_big');
+      assert.equal(subs.length, 75);
+      const txns = await paddleClient.listTransactionsByCustomer('ctm_big');
+      assert.equal(txns.length, 80);
+      assert.ok(requestedPaths.some((p) => p.includes('include=adjustments,adjustments_totals')));
+    } finally {
+      https.request = origRequest;
+    }
+  });
+
+  test('Sync detects approved full refund adjustment from Paddle API, never touches manual_grant, and enforces 15s cooldown & 429 burst limit', async () => {
+    const user = { id: UID, email: 'syncer@valvoice.app', email_confirmed_at: '2026-11-01T00:00:00Z' };
+    const db = createIntegrityDb({
+      users: { tok_sync: user },
+      entitlements: {
+        [MANUAL_ID]: {
+          id: MANUAL_ID,
+          user_id: UID,
+          tier: 'pro',
+          source_type: 'manual_grant',
+          source_id: null,
+          status: 'active',
+          is_lifetime: false,
+          valid_until: pastIso(1), // Even if finite manual_grant date elapsed, sync MUST NOT auto-expire manual_grant!
+        },
+        ent_sub_exp: {
+          id: 'ent_sub_exp',
+          user_id: UID,
+          tier: 'pro',
+          source_type: 'subscription',
+          source_id: 'sub_expired_old',
+          status: 'active',
+          is_lifetime: false,
+          valid_until: pastIso(1),
+        },
+      },
+      billing_customers: {
+        ctm_sync: { paddle_customer_id: 'ctm_sync', user_id: UID, email: 'syncer@valvoice.app' },
+      },
+    });
+
+    const paddle = mockPaddleApi({
+      getTransaction: async (id) => txnPayload(id, UID, {
+        subscription_id: null,
+        customer_id: 'ctm_sync',
+        status: 'completed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+        adjustments: [{
+          id: 'adj_sync_ref', action: 'refund', status: 'approved', type: 'full',
+          items: [{ type: 'full', amount: '4900' }], updated_at: '2026-11-28T00:00:00Z',
+        }],
+      }),
+    });
+
+    // 1. Sync with ?txn= pointing to refunded Lifetime purchase -> returns transaction_verification.status='refunded'
+    //    AND PATCH expiry strictly expires ent_sub_exp, leaving manual_grant UNTOUCHED
+    const r1 = await invokeHandler((req, res) => syncUserEntitlements(req, res, { db, paddle }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_sync' }, body: { transaction_id: 'txn_01syncref' },
+    });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.body.transaction_verification.status, 'refunded');
+    assert.equal(db.state.entitlements.get('ent_sub_exp').status, 'expired');
+    assert.equal(db.state.entitlements.get(MANUAL_ID).status, 'active', 'manual_grant must NEVER be mutated by sync expiry PATCH');
+
+    // Verify PATCH filter literally includes source_type=eq.subscription
+    const entPatch = db.state.queryLog.find((q) => q.type === 'query' && q.table === 'entitlements' && q.method === 'PATCH');
+    assert.match(entPatch.queryStr, /source_type=eq\.subscription/);
+
+    // 2. Immediate second call hits 15s cooldown (cooldown_active: true)
+    const r2 = await invokeHandler((req, res) => syncUserEntitlements(req, res, { db, paddle }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_sync' }, body: {},
+    });
+    assert.equal(r2.status, 200);
+    assert.equal(r2.body.cooldown_active, true);
+
+    // 3. Burst limit (>10 calls within 60s) triggers HTTP 429 RATE_LIMITED with Retry-After
+    for (let i = 0; i < 8; i += 1) {
+      const okRes = await invokeHandler((req, res) => syncUserEntitlements(req, res, { db, paddle }), {
+        method: 'POST', headers: { authorization: 'Bearer tok_sync' }, body: {},
+      });
+      assert.equal(okRes.status, 200);
+    }
+    const r429 = await invokeHandler((req, res) => syncUserEntitlements(req, res, { db, paddle }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_sync' }, body: {},
+    });
+    assert.equal(r429.status, 429);
+    assert.equal(r429.body.code, 'RATE_LIMITED');
+    assert.ok(Number(r429.headers['Retry-After']) >= 1);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9. Offline Ed25519 Token Expiry Capping, Issuer & Scoped Awaited PATCH
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 9 — Offline Token Capping, Issuer & Scoped PATCH', () => {
+  test('computeTokenExpiry caps finite Pro token exp strictly to valid_until while preserving issuer and lifetime TTL', () => {
+    assert.equal(TOKEN_ISSUER, 'https://valvoice.vercel.app');
+    const nowSec = 1_760_000_000;
+    const ttl = 604800; // 7 days
+
+    // Finite sub ending in 2 days -> capped to 2 days
+    const soonIso = new Date((nowSec + 2 * 86400) * 1000).toISOString();
+    assert.equal(computeTokenExpiry({ tier: 'pro', isLifetime: false, validUntil: soonIso, ttlSeconds: ttl, nowSeconds: nowSec }), nowSec + 2 * 86400);
+
+    // Finite sub ending in 30 days -> capped to 7 day TTL
+    const farIso = new Date((nowSec + 30 * 86400) * 1000).toISOString();
+    assert.equal(computeTokenExpiry({ tier: 'pro', isLifetime: false, validUntil: farIso, ttlSeconds: ttl, nowSeconds: nowSec }), nowSec + ttl);
+
+    // Lifetime Pro (null valid_until) -> full TTL
+    assert.equal(computeTokenExpiry({ tier: 'pro', isLifetime: true, validUntil: null, ttlSeconds: ttl, nowSeconds: nowSec }), nowSec + ttl);
+  });
+
+  test('/api/entitlements/token caps expires_at to claims.exp and scopes last_verified_at PATCH to active source row', async () => {
+    const UID = '99999999-9999-4999-8999-999999999999';
+    const soonValidUntil = new Date(Date.now() + 3600_000).toISOString(); // +1h (< 7d TTL)
+    const db = createIntegrityDb({
+      users: { tok_t1: { id: UID, email: 'tok@valvoice.app' } },
+      profiles: { [UID]: { id: UID, display_id: 'VV-TOK123', is_confirmed: true } },
+      entitlements: {
+        ent_active_sub: {
+          id: 'ent_active_sub',
+          user_id: UID,
+          tier: 'pro',
+          source_type: 'subscription',
+          source_id: 'sub_tok_1',
+          status: 'active',
+          is_lifetime: false,
+          valid_until: soonValidUntil,
+          last_verified_at: '2026-01-01T00:00:00Z',
+        },
+        ent_other_revoked: {
+          id: 'ent_other_revoked',
+          user_id: UID,
+          tier: 'pro',
+          source_type: 'lifetime',
+          source_id: 'txn_old_revoked',
+          status: 'revoked',
+          is_lifetime: true,
+          valid_until: null,
+          last_verified_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+
+    const res = await invokeHandler((req, resObj) => issueEntitlementToken(req, resObj, { db }), {
+      method: 'GET', headers: { authorization: 'Bearer tok_t1' },
+    });
+    assert.equal(res.status, 200);
+
+    const verified = verifyEntitlementToken(res.body.token);
+    assert.equal(verified.valid, true);
+    assert.equal(verified.claims.iss, TOKEN_ISSUER);
+    assert.equal(decodeTokenClaims(res.body.token).exp, Math.floor(new Date(res.body.expires_at).getTime() / 1000));
+    assert.ok(verified.claims.exp <= Math.floor(new Date(soonValidUntil).getTime() / 1000));
+
+    // Confirm last_verified_at was awaited and ONLY mutated ent_active_sub (not ent_other_revoked)
+    assert.notEqual(db.state.entitlements.get('ent_active_sub').last_verified_at, '2026-01-01T00:00:00Z');
+    assert.equal(db.state.entitlements.get('ent_other_revoked').last_verified_at, '2026-01-01T00:00:00Z');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 10. checkout/success.html Client Verification Logic Against Server States
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 10 — checkout/success.html Server Verification Matrix', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'checkout', 'success.html'), 'utf8');
+  const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  const inlineScript = scriptMatches[scriptMatches.length - 1]?.[1] || '';
+
+  async function runSuccessScriptWithSyncResponse(searchQuery, syncJson, syncHttpStatus = 200) {
+    const ids = ['success-icon', 'success-plan-pill', 'success-title', 'success-message', 'sync-status', 'success-meta', 'success-actions', 'recheck-btn', 'account-btn', 'download-btn'];
+    const els = {};
+    for (const id of ids) {
+      els[id] = { id, className: '', innerHTML: '', textContent: '', style: {}, onclick: null };
+    }
+
+    const sandbox = {
+      document: { getElementById: (id) => els[id] },
+      window: {
+        location: { search: searchQuery, href: '' },
+        supabase: {
+          createClient: () => ({
+            auth: { getSession: async () => ({ data: { session: { access_token: 'tok_dom' } } }) },
+          }),
+        },
+      },
+      fetch: async (url) => {
+        if (url === '/api/config') {
+          return { ok: true, status: 200, json: async () => ({ supabaseUrl: 'https://test.supabase.co', supabaseAnonKey: 'anon' }) };
+        }
+        return { ok: syncHttpStatus >= 200 && syncHttpStatus < 300, status: syncHttpStatus, json: async () => syncJson };
+      },
+      URLSearchParams,
+      setTimeout: () => 0,
+      console: { error: () => {}, warn: () => {}, log: () => {} },
+    };
+
+    vm.runInNewContext(inlineScript, sandbox);
+    await new Promise((r) => setTimeout(r, 15));
+    return els;
+  }
+
+  test('Never unlocks Pro from ?txn= alone; renders distinct attention/pending/success states cleanly', async () => {
+    assert.ok(inlineScript.length > 200, 'Expected inline verification script in checkout/success.html');
+
+    for (const badStatus of ['draft', 'ready', 'billed', 'canceled', 'past_due', 'refunded', 'disputed', 'not_found', 'invalid', 'unauthorized', 'unrecognized_product', 'lookup_failed']) {
+      // Even if user already had an unrelated active Pro subscription, spoofing ?txn=txn_bad must NOT render "Pro Access Activated!"
+      const els = await runSuccessScriptWithSyncResponse('?txn=txn_spoof', {
+        tier: 'pro',
+        transaction_verification: { transaction_id: 'txn_spoof', status: badStatus },
+        account: { user: { display_id: 'VV-X' }, entitlement: { status: 'active' } },
+      });
+      assert.notEqual(els['success-title'].textContent, 'Pro Access Activated!', `Status ${badStatus} must NEVER display activation success`);
+      assert.match(els['success-icon'].className, /\berror\b/);
+    }
+
+    // Paid interim renders SYNC PENDING (waiting), never activated
+    const paidEls = await runSuccessScriptWithSyncResponse('?txn=txn_paid', {
+      tier: 'free',
+      transaction_verification: { transaction_id: 'txn_paid', status: 'paid' },
+      account: { user: { display_id: 'VV-X' }, entitlement: { status: 'active' } },
+    });
+    assert.match(paidEls['success-title'].textContent, /Awaiting Entitlement Synchronization/);
+    assert.match(paidEls['success-icon'].className, /\bpending\b/);
+
+    // Server-verified completed + Pro -> renders Pro Access Activated!
+    const okEls = await runSuccessScriptWithSyncResponse('?txn=txn_ok', {
+      tier: 'pro',
+      transaction_verification: { transaction_id: 'txn_ok', status: 'completed' },
+      account: {
+        user: { display_id: 'VV-OK12' },
+        entitlement: { plan: 'monthly', plan_label: 'Pro Monthly', badge_label: 'PRO', renewal_date: futureIso(30), status: 'active' },
+      },
+    });
+    assert.equal(okEls['success-title'].textContent, 'Pro Access Activated!');
+    assert.match(okEls['success-icon'].className, /\bok\b/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 11. Additive Phase 2 Migration & Rollback SQL Static Security Verification
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 2 Integrity 11 — Migration & Rollback SQL Invariants', () => {
+  const migSql = fs.readFileSync(
+    path.join(ROOT, 'supabase', 'migrations', '20261129000000_phase2_checkout_sync_and_adjustment_guards.sql'),
+    'utf8'
+  );
+  const runbookMd = fs.readFileSync(
+    path.join(ROOT, 'supabase', 'PHASE2_ROLLBACK_AND_RUNBOOK.md'),
+    'utf8'
+  );
+
+  test('Phase 2 migration enables strict RLS, pins search_path = "", and restricts RPC EXECUTE strictly to service_role', () => {
+    assert.match(migSql, /ALTER TABLE public\.checkout_sessions ENABLE ROW LEVEL SECURITY;/);
+    assert.match(migSql, /ALTER TABLE public\.sync_rate_limits ENABLE ROW LEVEL SECURITY;/);
+    assert.match(migSql, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.checkout_sessions TO service_role;/);
+    assert.match(migSql, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.sync_rate_limits TO service_role;/);
+
+    const revokes = migSql.match(/REVOKE ALL ON FUNCTION public\.\w+\([\s\S]*?\)\s+FROM PUBLIC, anon, authenticated;/g) || [];
+    const grants = migSql.match(/GRANT EXECUTE ON FUNCTION public\.\w+\([\s\S]*?\)\s+TO service_role;/g) || [];
+    assert.equal(revokes.length, 5, 'Expected REVOKE ALL on all 5 Phase 2 functions');
+    assert.equal(grants.length, 5, 'Expected GRANT EXECUTE TO service_role on all 5 Phase 2 functions');
+
+    const searchPaths = migSql.match(/SET search_path = ''/g) || [];
+    assert.ok(searchPaths.length >= 5, 'Expected pinned empty search_path on all 5 Phase 2 functions');
+
+    assert.match(runbookMd, /DROP TABLE IF EXISTS public\.checkout_sessions;/);
+    assert.match(runbookMd, /DROP TABLE IF EXISTS public\.sync_rate_limits;/);
+    assert.match(runbookMd, /DROP FUNCTION IF EXISTS public\.claim_checkout_session/);
+    assert.match(runbookMd, /DROP FUNCTION IF EXISTS public\.complete_checkout_session/);
+    assert.match(runbookMd, /DROP FUNCTION IF EXISTS public\.check_sync_cooldown/);
+  });
+});

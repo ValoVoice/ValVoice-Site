@@ -694,39 +694,60 @@ describe('6b. Paddle Adjustment & Refund Business Rules', () => {
     assert.equal(res.isActionable, true);
   });
 
-  test('transaction.refunded event revokes entitlement and marks refunded', () => {
+  test('Approved full refund with full+tax items revokes entitlement and marks refunded', () => {
     const event = {
-      event_type: 'transaction.refunded',
-      data: { id: 'txn_01' },
+      event_type: 'adjustment.created',
+      data: {
+        id: 'adj_01_full_tax',
+        action: 'refund',
+        status: 'approved',
+        type: 'full',
+        items: [
+          { id: 'adjitm_1', item_id: 'txnitm_1', type: 'full' },
+          { id: 'adjitm_2', item_id: 'txnitm_1', type: 'tax' },
+        ],
+      },
     };
     const res = evaluateAdjustment(event);
     assert.equal(res.shouldRevoke, true);
     assert.equal(res.purchaseStatus, 'refunded');
     assert.equal(res.isActionable, true);
-    assert.equal(res.reason, 'transaction_refunded_confirmed');
+    assert.equal(res.isTaxOnly, false);
   });
 
-  test('transaction.refunded with adversarial data.type=partial STILL revokes (fast-path)', () => {
+  test('Top-level type=full with only items[].type=tax is recognized as tax-only and does NOT revoke', () => {
     const event = {
-      event_type: 'transaction.refunded',
-      data: { id: 'txn_adversarial', type: 'partial', status: 'pending_approval' },
+      event_type: 'adjustment.created',
+      data: {
+        id: 'adj_tax_only_items',
+        action: 'refund',
+        status: 'approved',
+        type: 'full',
+        items: [{ id: 'adjitm_tax', item_id: 'txnitm_1', type: 'tax' }],
+      },
     };
     const res = evaluateAdjustment(event);
-    assert.equal(res.shouldRevoke, true, 'transaction.refunded must always revoke regardless of data fields');
-    assert.equal(res.purchaseStatus, 'refunded');
-    assert.equal(res.isActionable, true);
-    assert.equal(res.reason, 'transaction_refunded_confirmed');
+    assert.equal(res.shouldRevoke, false);
+    assert.equal(res.purchaseStatus, null);
+    assert.equal(res.isActionable, false);
+    assert.equal(res.isTaxOnly, true);
   });
 
-  test('transaction.refunded with adversarial data.type=tax STILL revokes (fast-path)', () => {
+  test('Rejected refund does NOT revoke entitlement', () => {
     const event = {
-      event_type: 'transaction.refunded',
-      data: { id: 'txn_tax_adversarial', type: 'tax', action: 'credit' },
+      event_type: 'adjustment.updated',
+      data: {
+        id: 'adj_rejected_1',
+        action: 'refund',
+        status: 'rejected',
+        type: 'full',
+        items: [{ id: 'adjitm_1', item_id: 'txnitm_1', type: 'full' }],
+      },
     };
     const res = evaluateAdjustment(event);
-    assert.equal(res.shouldRevoke, true, 'transaction.refunded must not be suppressed by tax/credit rules');
-    assert.equal(res.purchaseStatus, 'refunded');
-    assert.equal(res.isActionable, true);
+    assert.equal(res.shouldRevoke, false);
+    assert.equal(res.purchaseStatus, null);
+    assert.equal(res.isActionable, false);
   });
 
   test('Formal chargeback revokes entitlement immediately and marks disputed', () => {
