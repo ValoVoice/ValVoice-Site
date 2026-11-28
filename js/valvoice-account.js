@@ -143,7 +143,7 @@
 
   function _getBadgeMeta(account) {
     if (!account || !account.entitlement) {
-      return { text: 'CHECKING', cls: 'vv-badge-loading', planLabel: 'Checking plan...' };
+      return { text: 'SYNC', cls: 'vv-badge-loading', planLabel: 'Checking plan...' };
     }
     const ent = account.entitlement;
     if (ent.plan === 'lifetime') {
@@ -250,9 +250,9 @@
     // Upgrade #vv-auth-indicator cleanly while keeping #vv-auth-user-email and #vv-auth-logout-btn IDs intact
     indicator.innerHTML = `
       <div class="vv-account-menu-wrap">
-        <button type="button" id="vv-account-menu-trigger" class="vv-account-trigger" aria-expanded="${_dropdownOpen ? 'true' : 'false'}" aria-haspopup="menu" title="Account &amp; Membership">
+        <button type="button" id="vv-account-menu-trigger" class="vv-account-trigger" aria-expanded="${_dropdownOpen ? 'true' : 'false'}" aria-haspopup="menu" aria-label="Account menu for ${escapeHtml(email)}" title="Signed in as ${escapeHtml(email)}">
           <span class="vv-account-avatar" aria-hidden="true">${escapeHtml(email.charAt(0).toUpperCase())}</span>
-          <span id="vv-auth-user-email" class="vv-auth-user-email">${escapeHtml(email)}</span>
+          <span id="vv-auth-user-email" class="vv-auth-user-email">Account</span>
           <span id="vv-nav-plan-badge" class="vv-plan-badge ${badge.cls}">${escapeHtml(badge.text)}</span>
           <i class="fas fa-chevron-down vv-account-chevron" aria-hidden="true"></i>
         </button>
@@ -304,6 +304,15 @@
     if (trigger) {
       trigger.addEventListener('click', (e) => {
         e.stopPropagation();
+        const mainNav = document.getElementById('main-nav');
+        if (mainNav && mainNav.classList.contains('active')) {
+          mainNav.classList.remove('active');
+          const toggleIcon = document.querySelector('#mobile-menu-toggle i');
+          if (toggleIcon) {
+            toggleIcon.classList.remove('fa-times');
+            toggleIcon.classList.add('fa-bars');
+          }
+        }
         _dropdownOpen = !_dropdownOpen;
         _syncDropdownVisibility();
       });

@@ -95,12 +95,14 @@ header.scrolled {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: clamp(16px, 2.5vw, 36px);
 }
 
 .logo {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-shrink: 0;
 }
 
 .custom-logo {
@@ -117,6 +119,7 @@ header.scrolled {
     color: #fff;
     text-transform: uppercase;
     letter-spacing: 2px;
+    white-space: nowrap;
 }
 
 nav {
@@ -125,8 +128,9 @@ nav {
 
 nav ul {
     display: flex;
+    align-items: center;
     list-style: none;
-    gap: 40px;
+    gap: clamp(18px, 2.2vw, 34px);
 }
 
 nav a {
@@ -136,6 +140,7 @@ nav a {
     font-size: 15px;
     position: relative;
     padding: 8px 0;
+    white-space: nowrap;
     transition: var(--transition);
 }
 
@@ -976,6 +981,43 @@ footer {
     .steps {
         grid-template-columns: 1fr;
     }
+    nav {
+        margin-left: 0;
+    }
+    .nav-btns {
+        margin-left: auto;
+    }
+    nav ul {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        width: 100%;
+        background: rgba(6, 9, 15, 0.96);
+        backdrop-filter: blur(16px);
+        flex-direction: column;
+        padding: 20px;
+        gap: 14px;
+        text-align: center;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+        z-index: 1001;
+    }
+    nav.active ul {
+        display: flex;
+    }
+    .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        background: none;
+        border: none;
+        color: white;
+        font-size: 22px;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
 }
 
 @media (max-width: 600px) {
@@ -986,30 +1028,6 @@ footer {
 }
 
 @media (max-width: 768px) {
-    nav ul {
-        display: none;
-        position: absolute;
-        top: 100%;
-        left: 0;
-        width: 100%;
-        background: rgba(6, 9, 15, 0.95);
-        backdrop-filter: blur(16px);
-        flex-direction: column;
-        padding: 20px;
-        text-align: center;
-        border-bottom: 1px solid rgba(255,255,255,0.05);
-    }
-    nav.active ul {
-        display: flex;
-    }
-    .mobile-menu-btn {
-        display: block;
-        background: none;
-        border: none;
-        color: white;
-        font-size: 24px;
-        cursor: pointer;
-    }
     .video-overlay h1 {
         font-size: 2.5rem;
     }
@@ -1417,13 +1435,15 @@ a.clickable-step:hover {
     display: none;
     align-items: center;
     gap: 10px;
-    margin-right: 10px;
+    margin-right: 0;
+    flex-shrink: 0;
 }
 
 .vv-auth-user-email {
-    color: rgba(255,255,255,0.7);
-    font-size: 0.8rem;
-    max-width: 160px;
+    color: rgba(255,255,255,0.88);
+    font-size: 0.84rem;
+    font-weight: 500;
+    max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1675,6 +1695,7 @@ a.clickable-step:hover {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-shrink: 0;
 }
 
 .vv-signin-btn {
@@ -1709,20 +1730,22 @@ a.clickable-step:hover {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 5px 10px 5px 6px;
-    background: rgba(18, 25, 38, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 5px 12px 5px 6px;
+    background: rgba(18, 25, 38, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
     color: #fff;
     cursor: pointer;
     font-family: 'Inter', sans-serif;
     transition: var(--transition);
     max-width: 100%;
+    white-space: nowrap;
 }
 
 .vv-account-trigger:hover {
-    border-color: rgba(255, 70, 85, 0.45);
-    background: rgba(26, 35, 52, 0.95);
+    border-color: rgba(255, 70, 85, 0.48);
+    background: rgba(26, 35, 52, 0.96);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
 .vv-account-avatar {
@@ -1738,12 +1761,14 @@ a.clickable-step:hover {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
-.vv-auth-user-email {
-    color: rgba(255, 255, 255, 0.85);
-    font-size: 0.82rem;
-    max-width: 150px;
+.vv-account-trigger .vv-auth-user-email {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.84rem;
+    font-weight: 500;
+    max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1804,7 +1829,7 @@ a.clickable-step:hover {
     position: absolute;
     top: calc(100% + 10px);
     right: 0;
-    width: 300px;
+    width: 320px;
     max-width: calc(100vw - 24px);
     background: rgba(11, 16, 26, 0.98);
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1824,19 +1849,26 @@ a.clickable-step:hover {
 
 .vv-dropdown-email-row {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     margin-bottom: 6px;
 }
 
 .vv-dropdown-email {
     color: #fff;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.35;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.vv-account-dropdown .vv-plan-badge {
+    flex-shrink: 0;
+    margin-top: 2px;
 }
 
 .vv-dropdown-meta {
@@ -2356,6 +2388,13 @@ a.clickable-step:hover {
 }
 
 @media (max-width: 560px) {
+    .custom-logo {
+        height: 38px;
+    }
+    .logo .site-name {
+        font-size: 17px;
+        letter-spacing: 1.5px;
+    }
     .vv-auth-dialog {
         padding: 32px 24px;
     }

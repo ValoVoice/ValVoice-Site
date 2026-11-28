@@ -762,4 +762,25 @@ describe('3. Phase B Account UI, Checkout Success States & Invariants', () => {
     assert.ok(css.includes('.vv-badge-lifetime'));
     assert.ok(css.includes('.vv-account-hero-card'));
   });
+
+  test('header spacing, responsive mobile drawer, and top-right account trigger prevent overlap and email truncation', () => {
+    const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+    const accountJs = fs.readFileSync(path.join(ROOT, 'js', 'valvoice-account.js'), 'utf8');
+
+    // Header flex container has explicit gap and nav links stay single-line
+    assert.match(css, /\.header-container\s*\{[^}]*gap:\s*clamp\(/is);
+    assert.match(css, /nav\s+a\s*\{[^}]*white-space:\s*nowrap/is);
+    assert.match(css, /\.vv-auth-indicator\s*\{[^}]*margin-right:\s*0/is);
+    // Tablet/mobile drawer collapses cleanly by 992px before horizontal crowding
+    const media992Block = css.slice(css.indexOf('@media (max-width: 992px)'), css.indexOf('@media (max-width: 600px)'));
+    assert.match(media992Block, /nav\s+ul\s*\{[^}]*display:\s*none/is);
+    assert.match(media992Block, /\.mobile-menu-btn\s*\{[^}]*display:\s*inline-flex/is);
+    // Dropdown email wraps cleanly instead of clipping off-card
+    assert.match(css, /\.vv-dropdown-email\s*\{[^}]*white-space:\s*normal/is);
+
+    // Compact top-right trigger avoids long raw email truncation in navbar while preserving full email in title/dropdown
+    assert.ok(accountJs.includes('>Account</span>'));
+    assert.ok(accountJs.includes('title="Signed in as ${escapeHtml(email)}"'));
+    assert.ok(!accountJs.includes("text: 'CHECKING'"));
+  });
 });

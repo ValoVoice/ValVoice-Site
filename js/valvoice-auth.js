@@ -277,10 +277,12 @@
 
     if (_session?.user?.email) {
       indicator.style.display = 'flex';
+      indicator.title = `Signed in as ${_session.user.email}`;
       if (signInBtn) signInBtn.style.display = 'none';
-      if (emailEl) emailEl.textContent = _session.user.email;
+      if (emailEl) emailEl.textContent = 'Account';
     } else {
       indicator.style.display = 'none';
+      indicator.removeAttribute('title');
       if (signInBtn) signInBtn.style.display = 'inline-flex';
       if (emailEl) emailEl.textContent = '';
     }
