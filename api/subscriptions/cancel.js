@@ -29,7 +29,7 @@ const {
   validatePaddleItems,
   applySubscriptionStateRpc,
 } = require('../../lib/entitlements');
-const { buildAccountSummary } = require('../../lib/account');
+const { buildAccountSummary, fetchUserPurchases } = require('../../lib/account');
 const {
   SUB_ID_REGEX,
   CTM_ID_REGEX,
@@ -69,13 +69,13 @@ async function syncConfirmedSubscriptionState(liveSub, userId, db, paddle) {
   }, db);
 }
 
-async function loadAuthoritativeAccountSummary(user, db) {
+async function loadAuthoritativeAccountSummary(user, db, purchaseQueryOpts) {
   const [profiles, entitlementRows, billingCustomers, subscriptions, purchases, entitlements] = await Promise.all([
     db.query('profiles', 'GET', `id=eq.${encodeURIComponent(user.id)}&select=id,display_id,email,is_confirmed`),
     db.rpc('get_effective_entitlement', { p_user_id: user.id }),
     db.query('billing_customers', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&select=paddle_customer_id,user_id,orphaned_at`).catch(() => []),
     db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=10`),
-    db.query('purchases', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
+    fetchUserPurchases(db, user.id, purchaseQueryOpts),
     db.query('entitlements', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
   ]);
 
@@ -238,7 +238,7 @@ async function cancelUserSubscription(req, res, deps = {}) {
           paddle_canceled: true,
         });
       }
-      const account = await loadAuthoritativeAccountSummary(user, db);
+      const account = await loadAuthoritativeAccountSummary(user, db, deps.purchaseQueryOpts);
       return json(res, 200, {
         canceled: true,
         idempotent: true,
@@ -269,7 +269,7 @@ async function cancelUserSubscription(req, res, deps = {}) {
           paddle_canceled: true,
         });
       }
-      const account = await loadAuthoritativeAccountSummary(user, db);
+      const account = await loadAuthoritativeAccountSummary(user, db, deps.purchaseQueryOpts);
       return json(res, 200, {
         canceled: true,
         idempotent: true,
@@ -354,7 +354,7 @@ async function cancelUserSubscription(req, res, deps = {}) {
       });
     }
 
-    const account = await loadAuthoritativeAccountSummary(user, db);
+    const account = await loadAuthoritativeAccountSummary(user, db, deps.purchaseQueryOpts);
     const updatedStatus = String(updatedSub.status || '').toLowerCase();
 
     console.log(

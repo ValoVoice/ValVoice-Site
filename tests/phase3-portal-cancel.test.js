@@ -50,7 +50,12 @@ const cancelModule = require('../api/subscriptions/cancel');
 const accountModule = require('../api/account');
 const syncModule = require('../api/entitlements/sync');
 const entitlementsLib = require('../lib/entitlements');
-const { buildAccountSummary } = require('../lib/account');
+const {
+  buildAccountSummary,
+  parseValidTimestampMs,
+  resolvePurchaseTimestamp,
+  fetchUserPurchases,
+} = require('../lib/account');
 const { extractMatchedPortalUrls } = require('../lib/billing-management');
 
 const USER_A = '11111111-1111-4111-8111-111111111111';
@@ -139,6 +144,7 @@ function createPhase3MockDb(seed = {}) {
     const filters = [];
     let order = null;
     let limit = null;
+    let offset = 0;
     for (const part of String(queryStr || '').split('&').filter(Boolean)) {
       const idx = part.indexOf('=');
       if (idx === -1) continue;
@@ -147,9 +153,10 @@ function createPhase3MockDb(seed = {}) {
       if (key === 'select') continue;
       if (key === 'order') { order = val; continue; }
       if (key === 'limit') { limit = parseInt(val, 10); continue; }
+      if (key === 'offset') { offset = parseInt(val, 10) || 0; continue; }
       filters.push({ key, val });
     }
-    return { filters, order, limit };
+    return { filters, order, limit, offset };
   }
 
   function matchesRow(row, filters) {
@@ -178,18 +185,25 @@ function createPhase3MockDb(seed = {}) {
     async query(table, method = 'GET', queryStr = '', body = null) {
       const map = state[table];
       if (!map) throw new Error(`Unknown table: ${table}`);
-      const { filters, order, limit } = parseFilters(queryStr);
+      const { filters, order, limit, offset } = parseFilters(queryStr);
       if (method === 'GET') {
         let rows = [...map.values()].filter((r) => matchesRow(r, filters));
         if (order) {
-          const [field, dir] = order.split(',')[0].split('.');
+          const orderSpecs = order.split(',').map((s) => s.split('.'));
           rows.sort((a, b) => {
-            const av = a[field] ?? '';
-            const bv = b[field] ?? '';
-            return dir === 'desc' ? (bv > av ? 1 : bv < av ? -1 : 0) : (av > bv ? 1 : av < bv ? -1 : 0);
+            for (const [field, dir] of orderSpecs) {
+              const av = a[field] ?? '';
+              const bv = b[field] ?? '';
+              if (av === bv) continue;
+              return dir === 'desc' ? (bv > av ? 1 : -1) : (av > bv ? 1 : -1);
+            }
+            return 0;
           });
         }
-        if (limit) rows = rows.slice(0, limit);
+        if (offset > 0 || limit) {
+          const start = Math.max(0, offset || 0);
+          rows = limit ? rows.slice(start, start + limit) : rows.slice(start);
+        }
         return rows.map((r) => structuredClone(r));
       }
       if (method === 'PATCH') {
@@ -1400,5 +1414,486 @@ describe('6. Phase 3 Repository Safety & Migration Boundary Checks', () => {
     assert.ok(css.includes('.vv-cancel-confirm-box'));
     assert.ok(css.includes('.vv-btn-danger'));
     assert.ok(css.includes('.vv-feedback-banner'));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Phase 5: Purchase Transaction Date Resolution, Pagination & UI Rendering
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('7. Phase 5 Purchase Transaction Date Resolution, Pagination & Browser Formatting', () => {
+  const ROOT = path.join(__dirname, '..');
+
+  function renderAccountUiWithTimezone(accountSummary, { timeZone = 'UTC', locale = 'en-US' } = {}) {
+    const listeners = new Map();
+    const docListeners = [];
+    function makeEl(id) {
+      let _inner = '';
+      return {
+        id,
+        style: {},
+        classList: { toggle() {}, add() {}, remove() {} },
+        addEventListener(ev, fn) {
+          const k = `${id}:${ev}`;
+          if (!listeners.has(k)) listeners.set(k, []);
+          listeners.get(k).push(fn);
+        },
+        set innerHTML(val) { _inner = String(val); },
+        get innerHTML() { return _inner; },
+      };
+    }
+
+    const elements = new Map([
+      ['vv-auth-indicator', makeEl('vv-auth-indicator')],
+      ['vv-auth-signin-btn', makeEl('vv-auth-signin-btn')],
+      ['vv-account-root', makeEl('vv-account-root')],
+    ]);
+
+    const windowObj = {
+      ValVoiceAuth: {
+        isAuthenticated: () => true,
+        getAccessToken: () => 'fake_jwt_token',
+        getSession: () => ({ user: { email: accountSummary?.user?.email || 'test@valvoice.app' } }),
+        init: () => ({ then: (cb) => { cb(); return { catch: () => {} }; } }),
+        signOut: async () => {},
+        showModal: () => {},
+      },
+      location: { assign: () => {} },
+      open: () => ({ closed: false }),
+      navigator: { clipboard: { writeText: async () => {} } },
+    };
+
+    const documentObj = {
+      getElementById: (id) => elements.get(id) || null,
+      createElement: () => makeEl(null),
+      querySelector: () => null,
+      addEventListener: (ev, fn) => {
+        if (ev === 'DOMContentLoaded') docListeners.push(fn);
+      },
+    };
+
+    const HostDate = Date;
+    class ScopedDate extends HostDate {
+      toLocaleDateString(reqLocale, opts = {}) {
+        return super.toLocaleDateString(reqLocale || locale, { ...opts, timeZone: opts?.timeZone || timeZone });
+      }
+    }
+
+    const ctx = vm.createContext({
+      window: windowObj,
+      document: documentObj,
+      Date: ScopedDate,
+      Intl,
+      fetch: async () => ({ ok: true, status: 200, json: async () => accountSummary }),
+      navigator: windowObj.navigator,
+      console,
+      setTimeout,
+      clearTimeout,
+    });
+    windowObj.window = windowObj;
+
+    const accountJs = fs.readFileSync(path.join(ROOT, 'js', 'valvoice-account.js'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'account.html'), 'utf8');
+    const inlineScriptMatch = html.match(/<script>\s*\(function \(\) \{[\s\S]*?\}\)\(\);\s*<\/script>/);
+    assert.ok(inlineScriptMatch, 'account.html inline script must extract cleanly');
+    const inlineJs = inlineScriptMatch[0].replace(/^<script>/, '').replace(/<\/script>$/, '');
+
+    vm.runInContext(accountJs, ctx);
+    vm.runInContext(inlineJs, ctx);
+    for (const fn of docListeners) fn();
+    windowObj.ValVoiceAccount.setAccount(accountSummary);
+
+    return {
+      formatDate: (iso) => windowObj.ValVoiceAccount.formatDate(iso),
+      getRootHtml: () => elements.get('vv-account-root').innerHTML,
+    };
+  }
+
+  test('1-5. Resolver enforces priority (last_event_occurred_at -> last_paddle_updated_at -> created_at), skips invalid/missing timestamps, and preserves DB created_at', () => {
+    // 1. Normally processed purchase
+    const normalPurchase = {
+      id: TXN_A,
+      user_id: USER_A,
+      status: 'completed',
+      amount_cents: 27889,
+      currency: 'INR',
+      invoice_number: '152975-10002',
+      last_event_occurred_at: '2026-11-28T21:05:24.908315+00:00',
+      last_paddle_updated_at: '2026-11-28T21:05:24.898669+00:00',
+      created_at: '2026-11-28T21:05:28.027201+00:00',
+    };
+    assert.equal(resolvePurchaseTimestamp(normalPurchase), '2026-11-28T21:05:24.908315+00:00');
+
+    // 2. Delayed-webhook recovered purchase (Nov 20 event vs Nov 29 DB recovery insertion)
+    const nov20Recovered = {
+      id: 'txn_01m7x30b4dvx4r9170evj5hnd2',
+      user_id: USER_A,
+      status: 'completed',
+      amount_cents: 27795,
+      currency: 'INR',
+      invoice_number: '152975-10001',
+      receipt_url: null,
+      last_event_occurred_at: '2026-11-20T18:21:40.702068+00:00',
+      last_paddle_updated_at: '2026-11-20T18:21:40.694602+00:00',
+      created_at: '2026-11-29T12:50:45.947758+00:00',
+    };
+    const recoveredSummary = buildAccountSummary({
+      user: { id: USER_A, email: 'shreyash00300@gmail.com', email_confirmed_at: '2026-11-20T18:21:44Z' },
+      profile: { id: USER_A, display_id: 'VV-6U6QYRVC', email: 'shreyash00300@gmail.com', is_confirmed: true },
+      billingCustomers: [{ paddle_customer_id: CTM_A, user_id: USER_A }],
+      effective: { tier: 'pro', is_lifetime: false, valid_until: '2026-12-20T18:21:38.502594+00:00', source_type: 'subscription', source_id: SUB_A },
+      subscriptions: [{ id: SUB_A, user_id: USER_A, customer_id: CTM_A, status: 'active', billing_cycle: 'monthly', current_period_start: '2026-11-20T18:21:38.502594+00:00', current_period_end: '2026-12-20T18:21:38.502594+00:00', cancel_at_period_end: false }],
+      purchases: [nov20Recovered],
+    });
+    assert.equal(recoveredSummary.latest_purchase.transaction_at, '2026-11-20T18:21:40.702068+00:00');
+    assert.equal(recoveredSummary.latest_purchase.occurred_at, '2026-11-20T18:21:40.702068+00:00');
+    assert.equal(recoveredSummary.latest_purchase.created_at, '2026-11-29T12:50:45.947758+00:00');
+    assert.equal(recoveredSummary.latest_purchase.invoice_number, '152975-10001');
+
+    // 3. Null last_event_occurred_at falls back cleanly to last_paddle_updated_at
+    const syncFallbackSummary = buildAccountSummary({
+      user: { id: USER_A, email: 'sync@valvoice.app' },
+      profile: { id: USER_A, display_id: 'VV-SYNC1', email: 'sync@valvoice.app', is_confirmed: true },
+      effective: { tier: 'pro', is_lifetime: true, valid_until: null, source_type: 'lifetime', source_id: 'txn_sync_1' },
+      purchases: [{
+        id: 'txn_sync_1',
+        user_id: USER_A,
+        status: 'completed',
+        amount_cents: 4900,
+        currency: 'USD',
+        last_event_occurred_at: null,
+        last_paddle_updated_at: '2026-11-22T10:15:00.000Z',
+        created_at: '2026-11-29T12:00:00.000Z',
+      }],
+    });
+    assert.equal(syncFallbackSummary.latest_purchase.transaction_at, '2026-11-22T10:15:00.000Z');
+    assert.equal(syncFallbackSummary.latest_purchase.occurred_at, null);
+    assert.equal(syncFallbackSummary.latest_purchase.created_at, '2026-11-29T12:00:00.000Z');
+
+    // 4. Both Paddle timestamps missing falls back to created_at
+    assert.equal(resolvePurchaseTimestamp({
+      last_event_occurred_at: null,
+      last_paddle_updated_at: undefined,
+      created_at: '2026-11-18T09:00:00.000Z',
+    }), '2026-11-18T09:00:00.000Z');
+
+    // 5. Invalid timestamps (blank strings, plain numbers, booleans, garbage) are skipped safely
+    assert.equal(parseValidTimestampMs(0), null);
+    assert.equal(parseValidTimestampMs(false), null);
+    assert.equal(parseValidTimestampMs('   '), null);
+    assert.equal(parseValidTimestampMs('12345'), null);
+    assert.equal(parseValidTimestampMs('not-a-date'), null);
+    assert.equal(resolvePurchaseTimestamp({
+      last_event_occurred_at: 'not-a-date',
+      last_paddle_updated_at: '   ',
+      created_at: '2026-11-19T14:30:00Z',
+    }), '2026-11-19T14:30:00Z');
+
+    const allInvalidSummary = buildAccountSummary({
+      user: { id: USER_A, email: 'invalid@valvoice.app' },
+      profile: { id: USER_A, display_id: 'VV-INV01', email: 'invalid@valvoice.app', is_confirmed: true },
+      effective: { tier: 'pro', is_lifetime: true, valid_until: null, source_type: 'lifetime', source_id: 'txn_invalid_ts' },
+      purchases: [{
+        id: 'txn_invalid_ts',
+        user_id: USER_A,
+        status: 'completed',
+        amount_cents: 27795,
+        currency: 'INR',
+        last_event_occurred_at: 'corrupt-ts',
+        last_paddle_updated_at: '99999',
+        created_at: 'still-invalid',
+      }],
+    });
+    assert.equal(allInvalidSummary.latest_purchase.transaction_at, null);
+    assert.equal(allInvalidSummary.latest_purchase.occurred_at, null);
+    assert.equal(allInvalidSummary.latest_purchase.created_at, 'still-invalid');
+
+    const invalidUi = renderAccountUiWithTimezone(allInvalidSummary, { timeZone: 'Asia/Kolkata' });
+    assert.ok(!invalidUi.getRootHtml().includes('Invalid Date'));
+    assert.match(invalidUi.getRootHtml(), /\(completed\)/);
+  });
+
+  test('6-7. Sorts multiple purchases accurately by resolved transaction date and paginates >10 and >100 purchases without exclusion across endpoints', async () => {
+    // 6. Multiple purchases with mixed insertion dates & mixed timestamp availability (COALESCE-style behavior)
+    const multiSummary = buildAccountSummary({
+      user: { id: USER_A, email: 'multi@valvoice.app' },
+      profile: { id: USER_A, display_id: 'VV-MUL01', email: 'multi@valvoice.app', is_confirmed: true },
+      billingCustomers: [{ paddle_customer_id: CTM_A, user_id: USER_A }],
+      effective: { tier: 'pro', is_lifetime: false, valid_until: FUTURE_ISO, source_type: 'subscription', source_id: SUB_A },
+      subscriptions: [{ id: SUB_A, user_id: USER_A, customer_id: CTM_A, status: 'active', billing_cycle: 'monthly', current_period_end: FUTURE_ISO }],
+      purchases: [
+        {
+          id: 'txn_old_recovered_last',
+          user_id: USER_A,
+          status: 'completed',
+          amount_cents: 27795,
+          currency: 'INR',
+          last_event_occurred_at: '2026-11-10T10:00:00Z',
+          last_paddle_updated_at: '2026-11-10T10:00:00Z',
+          created_at: '2026-11-29T12:00:00Z',
+        },
+        {
+          id: 'txn_newest_synced_no_event_ts',
+          user_id: USER_A,
+          status: 'completed',
+          amount_cents: 29900,
+          currency: 'INR',
+          invoice_number: '152975-99999',
+          last_event_occurred_at: null,
+          last_paddle_updated_at: '2026-11-25T15:00:00Z',
+          created_at: '2026-11-25T15:05:00Z',
+        },
+        {
+          id: 'txn_mid_webhook',
+          user_id: USER_A,
+          status: 'completed',
+          amount_cents: 27795,
+          currency: 'INR',
+          last_event_occurred_at: '2026-11-20T18:21:40.702068Z',
+          created_at: '2026-11-24T00:00:00Z',
+        },
+      ],
+    });
+    assert.equal(multiSummary.latest_purchase.id, 'txn_newest_synced_no_event_ts');
+    assert.equal(multiSummary.latest_purchase.transaction_at, '2026-11-25T15:00:00Z');
+
+    // 7a. 15 purchases (>10): 14 older historical rows recovered on Nov 29 (created_at Nov 29) + 1 synced row from Nov 28 (created_at Nov 28, last_event_occurred_at NULL)
+    const seededPurchases = {};
+    for (let i = 1; i <= 14; i += 1) {
+      const day = String(i).padStart(2, '0');
+      seededPurchases[`txn_hist_${day}`] = {
+        id: `txn_hist_${day}`,
+        user_id: USER_A,
+        customer_id: CTM_A,
+        subscription_id: SUB_A,
+        status: 'completed',
+        amount_cents: 27795,
+        currency: 'INR',
+        invoice_number: `152975-00${day}`,
+        last_event_occurred_at: `2026-10-${day}T12:00:00.000Z`,
+        last_paddle_updated_at: `2026-10-${day}T12:00:00.000Z`,
+        created_at: `2026-11-29T12:00:${day}.000Z`,
+      };
+    }
+    seededPurchases.txn_actual_newest = {
+      id: 'txn_actual_newest',
+      user_id: USER_A,
+      customer_id: CTM_A,
+      subscription_id: SUB_A,
+      status: 'completed',
+      amount_cents: 39900,
+      currency: 'INR',
+      invoice_number: '152975-10015',
+      last_event_occurred_at: null,
+      last_paddle_updated_at: '2026-11-28T16:00:00.000Z',
+      created_at: '2026-11-28T16:05:00.000Z',
+    };
+
+    const db = createPhase3MockDb({
+      users: { jwt_a: { id: USER_A, email: 'paged@valvoice.app', email_confirmed_at: START_ISO } },
+      profiles: { [USER_A]: { id: USER_A, display_id: 'VV-PAG15', email: 'paged@valvoice.app', is_confirmed: true } },
+      billing_customers: { [CTM_A]: { paddle_customer_id: CTM_A, user_id: USER_A } },
+      subscriptions: {
+        [SUB_A]: {
+          id: SUB_A, user_id: USER_A, customer_id: CTM_A, status: 'active', billing_cycle: 'monthly',
+          price_id: PRICE_MONTHLY, product_id: PROD_PRO, current_period_start: START_ISO, current_period_end: FUTURE_ISO,
+        },
+      },
+      purchases: seededPurchases,
+      entitlements: {
+        ent_a: { id: 'ent_a', user_id: USER_A, tier: 'pro', source_type: 'subscription', source_id: SUB_A, status: 'active', is_lifetime: false, valid_until: FUTURE_ISO },
+      },
+    });
+
+    // Direct multi-page pagination (pageSize: 5 -> 3 pages)
+    const pagedRows = await fetchUserPurchases(db, USER_A, { pageSize: 5 });
+    assert.equal(pagedRows.length, 15);
+
+    // GET /api/account with default pageSize AND forced multi-page pageSize: 5 both find txn_actual_newest
+    const accDefault = await invokeHandler((r, s) => accountModule.getAccount(r, s, { db }), {
+      method: 'GET',
+      headers: { authorization: 'Bearer jwt_a' },
+    });
+    assert.equal(accDefault.status, 200);
+    assert.equal(accDefault.body.latest_purchase.id, 'txn_actual_newest');
+    assert.equal(accDefault.body.latest_purchase.transaction_at, '2026-11-28T16:00:00.000Z');
+    assert.equal(accDefault.body.latest_purchase.invoice_number, '152975-10015');
+
+    const accMultiPage = await invokeHandler((r, s) => accountModule.getAccount(r, s, { db, purchaseQueryOpts: { pageSize: 5 } }), {
+      method: 'GET',
+      headers: { authorization: 'Bearer jwt_a' },
+    });
+    assert.equal(accMultiPage.status, 200);
+    assert.equal(accMultiPage.body.latest_purchase.id, 'txn_actual_newest');
+
+    // POST /api/entitlements/sync preserves true latest across 15 purchases
+    const syncRes = await invokeHandler((r, s) => syncModule.syncUserEntitlements(r, s, {
+      db,
+      purchaseQueryOpts: { pageSize: 5 },
+      paddle: {
+        async getSubscription() { return makeLiveSub(); },
+        async getCustomer() { return { id: CTM_A, email: 'paged@valvoice.app' }; },
+        async listSubscriptionsByCustomer() { return [makeLiveSub()]; },
+        async listTransactionsByCustomer() { return []; },
+      },
+    }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer jwt_a' },
+      body: {},
+    });
+    assert.equal(syncRes.status, 200);
+    assert.equal(syncRes.body.account.latest_purchase.id, 'txn_actual_newest');
+
+    // POST /api/subscriptions/cancel returns true latest in updated account summary
+    const cancelRes = await invokeHandler((r, s) => cancelModule.cancelUserSubscription(r, s, {
+      db,
+      purchaseQueryOpts: { pageSize: 5 },
+      paddle: {
+        async getSubscription() { return makeLiveSub({ status: 'active' }); },
+        async cancelSubscription() {
+          return makeLiveSub({
+            status: 'active',
+            cancel_at_period_end: true,
+            scheduled_change: { action: 'cancel', effective_at: FUTURE_ISO, resume_at: null },
+          });
+        },
+      },
+    }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer jwt_a' },
+      body: { effective_from: 'next_billing_period', subscription_id: SUB_A },
+    });
+    assert.equal(cancelRes.status, 200);
+    assert.equal(cancelRes.body.account.latest_purchase.id, 'txn_actual_newest');
+
+    // 7b. >100 purchases (115 rows) with default pageSize (100) still fetches page 2 and selects newest transaction
+    const largePurchases = {};
+    for (let i = 1; i <= 114; i += 1) {
+      const idx = String(i).padStart(3, '0');
+      const day = String(((i - 1) % 28) + 1).padStart(2, '0');
+      largePurchases[`txn_bulk_${idx}`] = {
+        id: `txn_bulk_${idx}`,
+        user_id: USER_A,
+        customer_id: CTM_A,
+        status: 'completed',
+        amount_cents: 27795,
+        currency: 'INR',
+        last_event_occurred_at: `2026-09-${day}T08:00:00.000Z`,
+        created_at: `2026-11-30T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}Z`,
+      };
+    }
+    largePurchases.txn_bulk_latest_on_page2 = {
+      id: 'txn_bulk_latest_on_page2',
+      user_id: USER_A,
+      customer_id: CTM_A,
+      status: 'completed',
+      amount_cents: 49900,
+      currency: 'INR',
+      invoice_number: '152975-90115',
+      last_event_occurred_at: '2026-11-29T01:00:00.000Z',
+      created_at: '2026-11-01T00:00:00.000Z',
+    };
+    const bulkDb = createPhase3MockDb({
+      users: { jwt_a: { id: USER_A, email: 'bulk@valvoice.app', email_confirmed_at: START_ISO } },
+      profiles: { [USER_A]: { id: USER_A, display_id: 'VV-BULK1', email: 'bulk@valvoice.app', is_confirmed: true } },
+      billing_customers: { [CTM_A]: { paddle_customer_id: CTM_A, user_id: USER_A } },
+      purchases: largePurchases,
+    });
+    const bulkAcc = await invokeHandler((r, s) => accountModule.getAccount(r, s, { db: bulkDb }), {
+      method: 'GET',
+      headers: { authorization: 'Bearer jwt_a' },
+    });
+    assert.equal(bulkAcc.status, 200);
+    assert.equal(bulkAcc.body.latest_purchase.id, 'txn_bulk_latest_on_page2');
+    assert.equal(bulkAcc.body.latest_purchase.invoice_number, '152975-90115');
+  });
+
+  test('8-10. Verifies UTC & Asia/Kolkata UI formatting for Nov 20 transaction, manual Pro grant (no purchases), and full API field preservation', () => {
+    const recoveredAccount = buildAccountSummary({
+      user: { id: '0e192fc5-57bc-4f94-a9a9-ce705a431aae', email: 'shreyash00300@gmail.com', email_confirmed_at: '2026-11-20T18:21:44Z' },
+      profile: { id: '0e192fc5-57bc-4f94-a9a9-ce705a431aae', display_id: 'VV-6U6QYRVC', email: 'shreyash00300@gmail.com', is_confirmed: true },
+      billingCustomers: [{ paddle_customer_id: 'ctm_01m7wz9an2trgthmcwdpt1387b', user_id: '0e192fc5-57bc-4f94-a9a9-ce705a431aae' }],
+      effective: { tier: 'pro', is_lifetime: false, valid_until: '2026-12-20T18:21:38.502594+00:00', source_type: 'subscription', source_id: 'sub_01m7x32nctyzrt11wsb1es646d' },
+      subscriptions: [{
+        id: 'sub_01m7x32nctyzrt11wsb1es646d',
+        user_id: '0e192fc5-57bc-4f94-a9a9-ce705a431aae',
+        customer_id: 'ctm_01m7wz9an2trgthmcwdpt1387b',
+        status: 'active',
+        billing_cycle: 'monthly',
+        current_period_start: '2026-11-20T18:21:38.502594+00:00',
+        current_period_end: '2026-12-20T18:21:38.502594+00:00',
+        cancel_at_period_end: false,
+      }],
+      purchases: [{
+        id: 'txn_01m7x30b4dvx4r9170evj5hnd2',
+        user_id: '0e192fc5-57bc-4f94-a9a9-ce705a431aae',
+        customer_id: 'ctm_01m7wz9an2trgthmcwdpt1387b',
+        subscription_id: 'sub_01m7x32nctyzrt11wsb1es646d',
+        status: 'completed',
+        amount_cents: 27795,
+        currency: 'INR',
+        is_lifetime: false,
+        invoice_number: '152975-10001',
+        receipt_url: null,
+        last_event_occurred_at: '2026-11-20T18:21:40.702068+00:00',
+        last_paddle_updated_at: '2026-11-20T18:21:40.694602+00:00',
+        created_at: '2026-11-29T12:50:45.947758+00:00',
+      }],
+    });
+
+    // 8. UTC and Asia/Kolkata formatting for Nov 20 transaction (both render "Nov 20, 2026", never "Nov 29, 2026")
+    const utcUi = renderAccountUiWithTimezone(recoveredAccount, { timeZone: 'UTC', locale: 'en-US' });
+    const istUi = renderAccountUiWithTimezone(recoveredAccount, { timeZone: 'Asia/Kolkata', locale: 'en-US' });
+    assert.match(utcUi.getRootHtml(), /Nov 20, 2026 \(completed\)/);
+    assert.match(istUi.getRootHtml(), /Nov 20, 2026 \(completed\)/);
+    assert.ok(!utcUi.getRootHtml().includes('Nov 29, 2026'));
+    assert.ok(!istUi.getRootHtml().includes('Nov 29, 2026'));
+
+    // Cross-midnight UTC -> Asia/Kolkata timezone conversion check (Nov 28 21:05 UTC == Nov 29 02:35 IST)
+    assert.equal(utcUi.formatDate('2026-11-28T21:05:24.908315+00:00'), 'Nov 28, 2026');
+    assert.equal(istUi.formatDate('2026-11-28T21:05:24.908315+00:00'), 'Nov 29, 2026');
+
+    // 9. Expiring manual Pro grant with no purchase history
+    const manualProSummary = buildAccountSummary({
+      user: { id: '7fead54d-3a7b-42f0-8902-63fb98ac97cf', email: 'manual@valvoice.app' },
+      profile: { id: '7fead54d-3a7b-42f0-8902-63fb98ac97cf', display_id: 'VV-MAN01', email: 'manual@valvoice.app', is_confirmed: true },
+      effective: { tier: 'pro', is_lifetime: false, valid_until: '2026-12-28T00:00:00+00:00', source_type: 'manual_grant', source_id: null },
+      purchases: [],
+    });
+    assert.equal(manualProSummary.entitlement.plan, 'pro_manual');
+    assert.equal(manualProSummary.latest_purchase, null);
+    const manualUi = renderAccountUiWithTimezone(manualProSummary, { timeZone: 'Asia/Kolkata' });
+    assert.ok(!manualUi.getRootHtml().includes('Latest Transaction'));
+    assert.match(manualUi.getRootHtml(), /Complimentary membership grant/);
+
+    // 10. All existing account API response fields remain preserved alongside new timestamp fields
+    assert.deepEqual(Object.keys(recoveredAccount).sort(), [
+      'authenticated',
+      'entitlement',
+      'latest_purchase',
+      'management',
+      'quota',
+      'subscription',
+      'sync_state',
+      'user',
+    ]);
+    assert.deepEqual(Object.keys(recoveredAccount.latest_purchase).sort(), [
+      'amount_cents',
+      'created_at',
+      'currency',
+      'id',
+      'invoice_number',
+      'is_lifetime',
+      'occurred_at',
+      'receipt_url',
+      'status',
+      'transaction_at',
+    ]);
+    assert.equal(recoveredAccount.latest_purchase.amount_cents, 27795);
+    assert.equal(recoveredAccount.latest_purchase.currency, 'INR');
+    assert.equal(recoveredAccount.latest_purchase.invoice_number, '152975-10001');
+    assert.equal(recoveredAccount.latest_purchase.transaction_at, '2026-11-20T18:21:40.702068+00:00');
+    assert.equal(recoveredAccount.latest_purchase.occurred_at, '2026-11-20T18:21:40.702068+00:00');
+    assert.equal(recoveredAccount.latest_purchase.created_at, '2026-11-29T12:50:45.947758+00:00');
   });
 });

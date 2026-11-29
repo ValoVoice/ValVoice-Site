@@ -10,7 +10,7 @@
 
 const { validateEnv } = require('../lib/env');
 const defaultDb = require('../lib/supabase');
-const { buildAccountSummary } = require('../lib/account');
+const { buildAccountSummary, fetchUserPurchases } = require('../lib/account');
 const { json, handleMethodAndCors, extractBearerToken, withErrorHandling } = require('../lib/http');
 
 validateEnv();
@@ -33,7 +33,7 @@ async function getAccount(req, res, deps = {}) {
     db.query('profiles', 'GET', `id=eq.${encodeURIComponent(user.id)}&select=id,display_id,email,is_confirmed`),
     db.rpc('get_effective_entitlement', { p_user_id: user.id }),
     db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=25`),
-    db.query('purchases', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
+    fetchUserPurchases(db, user.id, deps.purchaseQueryOpts),
     db.query('entitlements', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
     db.query('billing_customers', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=5`).catch(() => []),
   ]);

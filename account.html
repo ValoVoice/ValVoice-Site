@@ -357,7 +357,9 @@
         const periodEndStr = sub?.current_period_end ? A.formatDate(sub.current_period_end) : null;
         const periodWindowStr = periodStartStr && periodEndStr ? `${periodStartStr} – ${periodEndStr}` : (periodEndStr || null);
         const purchaseMoney = latestPurchase ? A.formatMoney(latestPurchase.amount_cents, latestPurchase.currency) : null;
-        const purchaseDate = latestPurchase ? A.formatDate(latestPurchase.created_at) : null;
+        const purchaseDate = latestPurchase
+          ? A.formatDate(latestPurchase.transaction_at || latestPurchase.occurred_at || latestPurchase.created_at)
+          : null;
 
         // Quota presentation (strictly server-backed, zero invented limits!)
         let quotaHtml = '';

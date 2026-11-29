@@ -17,7 +17,7 @@ const { validateEnv, env } = require('../../lib/env');
 const defaultDb = require('../../lib/supabase');
 const defaultPaddle = require('../../lib/paddle');
 const { signEntitlementToken, decodeTokenClaims } = require('../../lib/token');
-const { buildAccountSummary } = require('../../lib/account');
+const { buildAccountSummary, fetchUserPurchases } = require('../../lib/account');
 const { extractCustomUserId, evaluateAdjustment } = require('../../lib/webhook');
 const {
   validatePaddleItems,
@@ -596,7 +596,7 @@ async function syncUserEntitlements(req, res, deps = {}) {
     db.rpc('get_effective_entitlement', { p_user_id: user.id }),
     db.query('profiles', 'GET', `id=eq.${encodeURIComponent(user.id)}&select=id,display_id,email,is_confirmed`),
     db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=25`),
-    db.query('purchases', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
+    fetchUserPurchases(db, user.id, deps.purchaseQueryOpts),
     db.query('entitlements', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
     db.query('billing_customers', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=5`).catch(() => []),
   ]);
