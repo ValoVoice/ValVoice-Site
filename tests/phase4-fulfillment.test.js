@@ -912,7 +912,7 @@ describe('2. Reconciliation (/api/entitlements/sync) & Account States (/api/acco
     assert.equal(freeSummary.quota.tracked_on_server, false);
     assert.equal(freeSummary.quota.weekly_limit, null);
 
-    // 2. Pro Monthly (without management_urls -> management.available = false)
+    // 2. Pro Monthly (ephemeral portal session model -> management.available = true even with zero stored URLs)
     const proMonthly = buildAccountSummary({
       user, profile,
       effective: { tier: 'pro', is_lifetime: false, valid_until: future, source_id: SUB_ID },
@@ -921,9 +921,12 @@ describe('2. Reconciliation (/api/entitlements/sync) & Account States (/api/acco
     });
     assert.equal(proMonthly.entitlement.plan, 'pro_monthly');
     assert.equal(proMonthly.entitlement.renewal_date, future);
-    assert.equal(proMonthly.management.available, false);
+    assert.equal(proMonthly.management.available, true);
+    assert.equal(proMonthly.management.uses_portal_session_api, true);
+    assert.equal(proMonthly.management.update_payment_method_url, null);
+    assert.equal(proMonthly.management.cancel_url, null);
 
-    // 3. Pro Annual (with management_urls -> management.available = true)
+    // 3. Pro Annual (never trusts or reflects stored management_urls)
     const proAnnual = buildAccountSummary({
       user, profile,
       effective: { tier: 'pro', is_lifetime: false, valid_until: '2027-11-28T00:00:00Z', source_id: SUB_ID },
@@ -937,6 +940,8 @@ describe('2. Reconciliation (/api/entitlements/sync) & Account States (/api/acco
     assert.equal(proAnnual.entitlement.plan, 'pro_annual');
     assert.equal(proAnnual.entitlement.billing_interval, 'annual');
     assert.equal(proAnnual.management.available, true);
+    assert.equal(proAnnual.management.update_payment_method_url, null);
+    assert.equal(proAnnual.management.cancel_url, null);
 
     // 4. Lifetime Member (permanent access, no renewal date, no manage link)
     const lifetime = buildAccountSummary({

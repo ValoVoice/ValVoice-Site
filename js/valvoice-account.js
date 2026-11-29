@@ -141,6 +141,100 @@
     }
   }
 
+  function setAccount(nextAccount) {
+    if (nextAccount && nextAccount.entitlement) {
+      _account = nextAccount;
+      _error = null;
+      _notify();
+    }
+    return _account;
+  }
+
+  async function openBillingPortal(opts = {}) {
+    const auth = window.ValVoiceAuth;
+    const token = auth?.getAccessToken?.();
+    if (!auth?.isAuthenticated?.() || !token) {
+      throw new Error('Please sign in to access your billing portal.');
+    }
+
+    const payload = {
+      action: opts.action || 'overview',
+    };
+    if (opts.subscriptionId) {
+      payload.subscription_id = opts.subscriptionId;
+    }
+
+    const resp = await fetch('/api/billing/portal-session', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.error || `Unable to create billing portal session (${resp.status}).`);
+    }
+    if (!data.redirect_url || typeof data.redirect_url !== 'string' || !data.redirect_url.startsWith('https://')) {
+      throw new Error('Payment provider returned an invalid billing portal URL.');
+    }
+
+    let popupWindow = null;
+    try {
+      popupWindow = window.open(data.redirect_url, '_blank', 'noopener,noreferrer');
+    } catch {
+      popupWindow = null;
+    }
+
+    return {
+      redirectUrl: data.redirect_url,
+      popupOpened: Boolean(popupWindow),
+      action: data.action || payload.action,
+      subscriptionId: data.subscription_id || null,
+    };
+  }
+
+  async function cancelSubscription(opts = {}) {
+    const auth = window.ValVoiceAuth;
+    const token = auth?.getAccessToken?.();
+    if (!auth?.isAuthenticated?.() || !token) {
+      throw new Error('Please sign in to manage your subscription.');
+    }
+
+    const effectiveFrom = opts.effectiveFrom === 'immediately' ? 'immediately' : 'next_billing_period';
+    const payload = { effective_from: effectiveFrom };
+    if (opts.subscriptionId) {
+      payload.subscription_id = opts.subscriptionId;
+    }
+
+    const resp = await fetch('/api/subscriptions/cancel', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      if (resp.status === 502 && data?.code === 'DB_SYNC_FAILED_AFTER_PADDLE_CANCEL') {
+        await refreshAccount({ sync: true }).catch(() => null);
+      }
+      throw new Error(data.error || `Unable to cancel subscription (${resp.status}).`);
+    }
+
+    if (data.account) {
+      setAccount(data.account);
+    }
+    await refreshAccount({ sync: false }).catch(() => null);
+    return data;
+  }
+
   function _getBadgeMeta(account) {
     if (!account || !account.entitlement) {
       return { text: 'SYNC', cls: 'vv-badge-loading', planLabel: 'Checking plan...' };
@@ -168,9 +262,17 @@
     if (!account || !account.entitlement) return 'Verifying membership status...';
     const ent = account.entitlement;
     if (ent.plan === 'lifetime') {
-      return 'Permanent access · No renewal date';
+      if (ent.has_separately_active_subscription) {
+        return 'Permanent Lifetime access · Separate subscription active';
+      }
+      return ent.is_manual_grant
+        ? 'Permanent access · Complimentary grant'
+        : 'Permanent access · No renewal date';
     }
     if (ent.tier === 'pro') {
+      if (ent.is_manual_grant && !account.subscription) {
+        return 'Active · Complimentary Pro access';
+      }
       const renewal = formatDate(ent.renewal_date);
       const accessEnd = formatDate(ent.access_end_date);
       if (ent.status === 'past_due') {
@@ -244,7 +346,6 @@
     const badge = _getBadgeMeta(_account);
     const statusText = _loading && !_account ? 'Syncing membership...' : _getStatusSummaryText(_account);
     const mgmt = _account?.management;
-    const manageHref = mgmt?.update_payment_method_url || mgmt?.cancel_url || null;
     const isFree = !_account?.entitlement || _account.entitlement.tier !== 'pro';
 
     // Upgrade #vv-auth-indicator cleanly while keeping #vv-auth-user-email and #vv-auth-logout-btn IDs intact
@@ -279,11 +380,11 @@
                 <span>Upgrade to Pro</span>
               </a>
             ` : ''}
-            ${mgmt?.available && manageHref ? `
-              <a href="${escapeHtml(manageHref)}" target="_blank" rel="noopener noreferrer" class="vv-menu-item" role="menuitem">
+            ${mgmt?.available ? `
+              <button type="button" id="vv-menu-manage-btn" class="vv-menu-item" role="menuitem">
                 <i class="fas fa-sliders-h"></i>
                 <span>Manage Subscription</span>
-              </a>
+              </button>
             ` : ''}
             <button type="button" id="vv-menu-refresh-btn" class="vv-menu-item" role="menuitem" ${_loading ? 'disabled' : ''}>
               <i class="fas fa-sync-alt ${_loading ? 'fa-spin' : ''}"></i>
@@ -315,6 +416,32 @@
         }
         _dropdownOpen = !_dropdownOpen;
         _syncDropdownVisibility();
+      });
+    }
+
+    const manageBtn = document.getElementById('vv-menu-manage-btn');
+    if (manageBtn) {
+      manageBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (manageBtn.disabled) return;
+        manageBtn.disabled = true;
+        try {
+          const result = await openBillingPortal({
+            action: 'overview',
+            subscriptionId: mgmt?.subscription_id || null,
+          });
+          _dropdownOpen = false;
+          _syncDropdownVisibility();
+          if (!result.popupOpened && result.redirectUrl) {
+            window.location.assign(result.redirectUrl);
+          }
+        } catch {
+          _dropdownOpen = false;
+          _syncDropdownVisibility();
+          window.location.assign('/account');
+        } finally {
+          manageBtn.disabled = false;
+        }
       });
     }
 
@@ -377,6 +504,9 @@
 
   window.ValVoiceAccount = {
     refreshAccount,
+    setAccount,
+    openBillingPortal,
+    cancelSubscription,
     getState,
     clear,
     subscribe,

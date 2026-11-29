@@ -29,12 +29,13 @@ async function getAccount(req, res, deps = {}) {
 
   await db.rpc('ensure_profile', { p_user_id: user.id });
 
-  const [profiles, entitlementRows, subscriptions, purchases, entitlements] = await Promise.all([
+  const [profiles, entitlementRows, subscriptions, purchases, entitlements, billingCustomers] = await Promise.all([
     db.query('profiles', 'GET', `id=eq.${encodeURIComponent(user.id)}&select=id,display_id,email,is_confirmed`),
     db.rpc('get_effective_entitlement', { p_user_id: user.id }),
-    db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=5`),
+    db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=25`),
     db.query('purchases', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
     db.query('entitlements', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
+    db.query('billing_customers', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=5`).catch(() => []),
   ]);
 
   const profile = profiles?.[0] || null;
@@ -51,6 +52,7 @@ async function getAccount(req, res, deps = {}) {
     subscriptions,
     purchases,
     entitlements,
+    billingCustomers,
   });
 
   return json(res, 200, summary);

@@ -131,6 +131,9 @@
     (function () {
       const root = document.getElementById('vv-account-root');
       let _syncing = false;
+      let _actionBusy = null;
+      let _confirmCancelMode = null;
+      let _feedback = null;
 
       function renderAccountPage() {
         const A = window.ValVoiceAccount;
@@ -141,6 +144,8 @@
         const { account, loading, error } = A.getState();
 
         if (!Auth.isAuthenticated()) {
+          _confirmCancelMode = null;
+          _feedback = null;
           root.innerHTML = `
             <div class="vv-account-card vv-account-signedout">
               <div class="vv-account-state-icon"><i class="fas fa-user-lock"></i></div>
@@ -190,34 +195,50 @@
         const ent = account.entitlement;
         const user = account.user;
         const sub = account.subscription;
-        const mgmt = account.management;
+        const mgmt = account.management || {};
         const quota = account.quota;
         const latestPurchase = account.latest_purchase;
         const isPro = ent.tier === 'pro';
         const isLifetime = ent.plan === 'lifetime';
+        const hasSeparateSub = Boolean(ent.has_separately_active_subscription && sub);
+        const isManualGrant = Boolean(ent.is_manual_grant);
+        const busy = Boolean(_actionBusy || _syncing || loading);
 
         let badgeClass = 'vv-badge-free';
         if (isLifetime) badgeClass = 'vv-badge-lifetime';
         else if (isPro && (ent.status === 'past_due' || ent.status === 'canceled_at_period_end')) badgeClass = 'vv-badge-warn';
         else if (isPro) badgeClass = 'vv-badge-pro';
-        else if (ent.status === 'sync_pending') badgeClass = 'vv-badge-warn';
+        else if (ent.status === 'sync_pending' || ent.status === 'paused') badgeClass = 'vv-badge-warn';
 
         let statusPillText = 'Active';
         let statusPillClass = 'vv-pill-ok';
         let noticeBanner = '';
 
-        if (isLifetime) {
+        if (isLifetime && hasSeparateSub) {
+          statusPillText = 'Permanent Access';
+          statusPillClass = 'vv-pill-lifetime';
+          const sepSubEnd = A.formatDate(mgmt.scheduled_effective_at || sub.current_period_end);
+          noticeBanner = `
+            <div class="vv-account-notice vv-notice-warn">
+              <i class="fas fa-layer-group"></i>
+              <div>
+                <strong>Lifetime access active alongside a recurring subscription (<code>${esc(sub.id)}</code>).</strong>
+                Your permanent Lifetime entitlement remains protected even if you cancel your separate recurring subscription${sepSubEnd ? ` (current billing period ends ${esc(sepSubEnd)})` : ''}.
+              </div>
+            </div>
+          `;
+        } else if (isLifetime) {
           statusPillText = 'Permanent Access';
           statusPillClass = 'vv-pill-lifetime';
         } else if (isPro && ent.status === 'canceled_at_period_end') {
           statusPillText = 'Cancels at Period End';
           statusPillClass = 'vv-pill-warn';
-          const endStr = A.formatDate(ent.access_end_date) || 'period end';
+          const endStr = A.formatDate(mgmt.scheduled_effective_at || ent.access_end_date) || 'period end';
           noticeBanner = `
             <div class="vv-account-notice vv-notice-warn">
               <i class="fas fa-clock"></i>
               <div>
-                <strong>Subscription canceled at period end.</strong>
+                <strong>Subscription scheduled to cancel at period end.</strong>
                 Your Pro features remain active until <strong>${esc(endStr)}</strong>. No future renewals will be billed.
               </div>
             </div>
@@ -262,12 +283,13 @@
         } else if (!isPro && ent.status === 'canceled') {
           statusPillText = 'Canceled';
           statusPillClass = 'vv-pill-muted';
+          const endedStr = A.formatDate(ent.ended_at);
           noticeBanner = `
             <div class="vv-account-notice vv-notice-muted">
               <i class="fas fa-ban"></i>
               <div>
-                <strong>Subscription canceled.</strong>
-                Your account has returned to the Free Plan.
+                <strong>Subscription canceled${endedStr ? ` (${esc(endedStr)})` : ''}.</strong>
+                Your account is currently on the Free Plan.
               </div>
             </div>
           `;
@@ -279,12 +301,12 @@
               <i class="fas fa-pause-circle"></i>
               <div>
                 <strong>Subscription paused.</strong>
-                Premium access is suspended while your subscription is paused.
+                Premium access is suspended while your subscription is paused. You can update your payment method in the portal or cancel immediately below.
               </div>
             </div>
           `;
         } else if (!isPro && (ent.status === 'refunded' || ent.status === 'disputed' || ent.status === 'revoked')) {
-          statusPillText = ent.status === 'disputed' ? 'Disputed' : 'Refunded';
+          statusPillText = ent.status === 'disputed' ? 'Disputed' : ent.status === 'revoked' ? 'Revoked' : 'Refunded';
           statusPillClass = 'vv-pill-danger';
           noticeBanner = `
             <div class="vv-account-notice vv-notice-danger">
@@ -302,16 +324,27 @@
           ent.billing_interval === 'monthly' ? 'Monthly Subscription' :
           ent.billing_interval === 'annual' ? 'Annual Subscription' :
           ent.billing_interval === 'one_time' ? 'One-Time Lifetime Purchase' :
+          ent.billing_interval === 'manual' ? 'Complimentary Grant' :
           'None (Free Plan)';
 
         let cycleDateLabel = 'Billing Status';
         let cycleDateValue = 'No recurring charges';
-        if (isLifetime) {
+        if (isLifetime && hasSeparateSub) {
+          cycleDateLabel = 'Separate Subscription';
+          const sepCycle = sub.billing_cycle === 'annual' ? 'Annual' : 'Monthly';
+          const sepEnd = A.formatDate(mgmt.scheduled_effective_at || sub.current_period_end);
+          cycleDateValue = mgmt.scheduled_cancellation
+            ? `${sepCycle} · Cancels ${sepEnd || 'at period end'}`
+            : `${sepCycle} · ${sepEnd ? `Renews ${sepEnd}` : esc(sub.status)}`;
+        } else if (isLifetime) {
           cycleDateLabel = 'Access Duration';
-          cycleDateValue = 'Permanent access — no renewal date';
+          cycleDateValue = isManualGrant ? 'Complimentary permanent access' : 'Permanent access — no renewal date';
+        } else if (isManualGrant && !sub) {
+          cycleDateLabel = 'Access Source';
+          cycleDateValue = ent.valid_until ? `Manual grant until ${A.formatDate(ent.valid_until)}` : 'Complimentary Pro access';
         } else if (isPro && ent.status === 'canceled_at_period_end') {
           cycleDateLabel = 'Access Active Until';
-          cycleDateValue = A.formatDate(ent.access_end_date) || 'End of billing period';
+          cycleDateValue = A.formatDate(mgmt.scheduled_effective_at || ent.access_end_date) || 'End of billing period';
         } else if (isPro) {
           cycleDateLabel = 'Next Renewal Date';
           cycleDateValue = A.formatDate(ent.renewal_date) || 'Active';
@@ -320,6 +353,9 @@
           cycleDateValue = A.formatDate(ent.ended_at) || 'Ended';
         }
 
+        const periodStartStr = sub?.current_period_start ? A.formatDate(sub.current_period_start) : null;
+        const periodEndStr = sub?.current_period_end ? A.formatDate(sub.current_period_end) : null;
+        const periodWindowStr = periodStartStr && periodEndStr ? `${periodStartStr} – ${periodEndStr}` : (periodEndStr || null);
         const purchaseMoney = latestPurchase ? A.formatMoney(latestPurchase.amount_cents, latestPurchase.currency) : null;
         const purchaseDate = latestPurchase ? A.formatDate(latestPurchase.created_at) : null;
 
@@ -374,7 +410,87 @@
             <li class="vv-feat-locked"><i class="fas fa-lock"></i> Unlimited Narration &amp; Custom Avatars <span class="vv-feat-tag">Pro</span></li>
           `;
 
-        const manageUrl = mgmt.update_payment_method_url || mgmt.cancel_url;
+        const feedbackHtml = _feedback ? `
+          <div id="vv-feedback-banner" class="vv-feedback-banner vv-feedback-${esc(_feedback.type)}" role="status">
+            <i class="fas ${_feedback.type === 'error' ? 'fa-exclamation-triangle' : _feedback.type === 'success' ? 'fa-check-circle' : 'fa-info-circle'}"></i>
+            <div class="vv-feedback-content">
+              <p>${esc(_feedback.message)}</p>
+              ${_feedback.fallbackUrl ? `<a href="${esc(_feedback.fallbackUrl)}" target="_blank" rel="noopener noreferrer" class="vv-inline-link">${esc(_feedback.fallbackLabel || 'Open Billing Portal')}</a>` : ''}
+            </div>
+          </div>
+        ` : '';
+
+        let confirmCancelHtml = '';
+        if (_confirmCancelMode && mgmt.available) {
+          const isImmediate = _confirmCancelMode === 'immediately';
+          const keepUntilStr = A.formatDate(mgmt.scheduled_effective_at || sub?.current_period_end || ent.access_end_date) || 'the end of your billing period';
+          confirmCancelHtml = `
+            <div id="vv-cancel-confirm-box" class="vv-cancel-confirm-box ${isImmediate ? 'vv-confirm-danger' : 'vv-confirm-warn'}">
+              <div class="vv-confirm-header">
+                <i class="fas ${isImmediate ? 'fa-exclamation-triangle' : 'fa-calendar-times'}"></i>
+                <strong>${isImmediate ? 'Confirm Immediate Subscription Cancellation' : 'Confirm Cancellation at Period End'}</strong>
+              </div>
+              <p>
+                ${isImmediate
+                  ? `Immediate cancellation terminates subscription <code>${esc(mgmt.subscription_id || sub?.id || '')}</code> right now${isLifetime ? ' without altering your Lifetime access' : ', revokes Pro access immediately'}, and cancellation does not itself issue a refund.`
+                  : `Your subscription <code>${esc(mgmt.subscription_id || sub?.id || '')}</code> will remain active until <strong>${esc(keepUntilStr)}</strong>, with no future renewal charges.`
+                }
+              </p>
+              <div class="vv-confirm-actions">
+                <button type="button" id="vv-confirm-cancel-btn" class="${isImmediate ? 'vv-btn-danger' : 'vv-btn-warn'}" ${busy ? 'disabled' : ''}>
+                  ${_actionBusy === 'cancel_immediately' || _actionBusy === 'cancel_period_end'
+                    ? '<i class="fas fa-spinner fa-spin"></i> Processing Cancellation...'
+                    : (isImmediate ? 'Yes, Cancel Immediately' : 'Yes, Cancel at Period End')}
+                </button>
+                <button type="button" id="vv-dismiss-cancel-btn" class="btn-val-neutral" ${busy ? 'disabled' : ''}>Keep Subscription</button>
+              </div>
+            </div>
+          `;
+        }
+
+        let billingActionsHtml = '';
+        if (mgmt.available) {
+          billingActionsHtml = `
+            <div id="vv-billing-actions-panel" class="vv-billing-actions-panel">
+              <div class="vv-billing-actions-grid">
+                <button type="button" id="vv-btn-portal-overview" class="btn-val-neutral vv-action-btn" ${busy ? 'disabled' : ''}>
+                  <i class="fas ${_actionBusy === 'portal' ? 'fa-spinner fa-spin' : 'fa-external-link-alt'}"></i>
+                  <span>${_actionBusy === 'portal' ? 'Opening Portal...' : 'Manage Subscription'}</span>
+                </button>
+                ${mgmt.can_update_payment_method ? `
+                <button type="button" id="vv-btn-update-payment" class="btn-val-neutral vv-action-btn" ${busy ? 'disabled' : ''}>
+                  <i class="fas ${_actionBusy === 'update_payment' ? 'fa-spinner fa-spin' : 'fa-credit-card'}"></i>
+                  <span>${_actionBusy === 'update_payment' ? 'Opening...' : 'Update Payment Method'}</span>
+                </button>
+                ` : ''}
+                ${mgmt.can_cancel_at_period_end ? `
+                <button type="button" id="vv-btn-cancel-period-end" class="vv-btn-warn vv-action-btn" ${busy ? 'disabled' : ''}>
+                  <i class="fas fa-calendar-times"></i>
+                  <span>Cancel at Period End</span>
+                </button>
+                ` : ''}
+                ${mgmt.can_cancel_immediately ? `
+                <button type="button" id="vv-btn-cancel-immediately" class="vv-btn-danger vv-action-btn" ${busy ? 'disabled' : ''}>
+                  <i class="fas fa-times-circle"></i>
+                  <span>Cancel Immediately</span>
+                </button>
+                ` : ''}
+              </div>
+              ${confirmCancelHtml}
+            </div>
+          `;
+        } else if (mgmt.portal_available) {
+          billingActionsHtml = `
+            <div id="vv-billing-actions-panel" class="vv-billing-actions-panel">
+              <div class="vv-billing-actions-grid">
+                <button type="button" id="vv-btn-portal-overview" class="btn-val-neutral vv-action-btn" ${busy ? 'disabled' : ''}>
+                  <i class="fas ${_actionBusy === 'portal' ? 'fa-spinner fa-spin' : 'fa-external-link-alt'}"></i>
+                  <span>${_actionBusy === 'portal' ? 'Opening Portal...' : 'Open Billing History Portal'}</span>
+                </button>
+              </div>
+            </div>
+          `;
+        }
 
         root.innerHTML = `
           ${noticeBanner}
@@ -394,16 +510,20 @@
               </div>
             </div>
             <div class="vv-hero-actions">
-              ${!isPro ? `<a href="/pricing.html#pricing-plans" class="btn-val-primary">Upgrade to Pro</a>` : ''}
-              ${isPro && !isLifetime && mgmt.available && manageUrl ? `
-                <a href="${esc(manageUrl)}" target="_blank" rel="noopener noreferrer" class="btn-val-primary">Manage Subscription</a>
+              ${!isPro && !mgmt.available ? `<a href="/pricing.html#pricing-plans" class="btn-val-primary">Upgrade to Pro</a>` : ''}
+              ${mgmt.available ? `
+                <button type="button" id="vv-hero-manage-btn" class="btn-val-primary" ${busy ? 'disabled' : ''}>
+                  ${_actionBusy === 'portal' ? '<i class="fas fa-spinner fa-spin"></i> Opening Portal...' : 'Manage Subscription'}
+                </button>
               ` : ''}
               <a href="/download" class="btn-val-neutral">Download App</a>
-              <button type="button" id="vv-account-sync-btn" class="btn-val-neutral" ${_syncing || loading ? 'disabled' : ''}>
+              <button type="button" id="vv-account-sync-btn" class="btn-val-neutral" ${busy ? 'disabled' : ''}>
                 <i class="fas fa-sync-alt ${_syncing || loading ? 'fa-spin' : ''}"></i> ${_syncing || loading ? 'Syncing...' : 'Sync Status'}
               </button>
             </div>
           </section>
+
+          ${feedbackHtml}
 
           <div class="vv-account-grid">
             <section class="vv-account-card">
@@ -424,7 +544,13 @@
                 ${sub ? `
                 <div>
                   <dt>Subscription Status</dt>
-                  <dd class="vv-cap">${esc(sub.status.replace(/_/g, ' '))}</dd>
+                  <dd class="vv-cap">${esc(sub.status.replace(/_/g, ' '))}${mgmt.scheduled_cancellation ? ' (cancellation scheduled)' : ''}</dd>
+                </div>
+                ` : ''}
+                ${periodWindowStr ? `
+                <div>
+                  <dt>Current Billing Period</dt>
+                  <dd>${esc(periodWindowStr)}</dd>
                 </div>
                 ` : ''}
                 ${latestPurchase ? `
@@ -433,23 +559,20 @@
                   <dd>${esc(purchaseMoney || '')}${purchaseDate ? ` · ${esc(purchaseDate)}` : ''} (${esc(latestPurchase.status)})${latestPurchase.receipt_url ? ` · <a href="${esc(latestPurchase.receipt_url)}" target="_blank" rel="noopener noreferrer" class="vv-inline-link">Receipt</a>` : ''}</dd>
                 </div>
                 ` : ''}
-                ${isPro && !isLifetime && !mgmt.available ? `
+                ${isManualGrant && !mgmt.available ? `
                 <div>
-                  <dt>Subscription Management</dt>
-                  <dd class="vv-muted-dd">Self-service portal link unavailable; use your Paddle confirmation email or contact support.</dd>
+                  <dt>Billing Management</dt>
+                  <dd class="vv-muted-dd">Complimentary membership grant — no recurring subscription to manage.</dd>
                 </div>
                 ` : ''}
-                ${isPro && !isLifetime && mgmt.available && mgmt.cancel_url && mgmt.update_payment_method_url ? `
+                ${isPro && !isLifetime && !isManualGrant && !mgmt.available ? `
                 <div>
-                  <dt>Billing Actions</dt>
-                  <dd class="vv-billing-links">
-                    <a href="${esc(mgmt.update_payment_method_url)}" target="_blank" rel="noopener noreferrer" class="vv-inline-link">Update Payment Method</a>
-                    <span>·</span>
-                    <a href="${esc(mgmt.cancel_url)}" target="_blank" rel="noopener noreferrer" class="vv-inline-link">Cancel Subscription</a>
-                  </dd>
+                  <dt>Subscription Management</dt>
+                  <dd class="vv-muted-dd">Self-service subscription actions are unavailable for this record; use Sync Status or contact support.</dd>
                 </div>
                 ` : ''}
               </dl>
+              ${billingActionsHtml}
             </section>
 
             <section class="vv-account-card">
@@ -463,6 +586,26 @@
         `;
 
         document.getElementById('vv-account-sync-btn')?.addEventListener('click', () => triggerSync());
+        document.getElementById('vv-hero-manage-btn')?.addEventListener('click', () => launchPortal('overview', 'portal', mgmt.subscription_id));
+        document.getElementById('vv-btn-portal-overview')?.addEventListener('click', () => launchPortal('overview', 'portal', mgmt.subscription_id));
+        document.getElementById('vv-btn-update-payment')?.addEventListener('click', () => launchPortal('update_payment_method', 'update_payment', mgmt.subscription_id));
+        document.getElementById('vv-btn-cancel-period-end')?.addEventListener('click', () => {
+          _feedback = null;
+          _confirmCancelMode = 'next_billing_period';
+          renderAccountPage();
+        });
+        document.getElementById('vv-btn-cancel-immediately')?.addEventListener('click', () => {
+          _feedback = null;
+          _confirmCancelMode = 'immediately';
+          renderAccountPage();
+        });
+        document.getElementById('vv-dismiss-cancel-btn')?.addEventListener('click', () => {
+          _confirmCancelMode = null;
+          renderAccountPage();
+        });
+        document.getElementById('vv-confirm-cancel-btn')?.addEventListener('click', () => {
+          if (_confirmCancelMode) executeCancellation(_confirmCancelMode, mgmt.subscription_id);
+        });
         document.getElementById('vv-copy-display-id')?.addEventListener('click', async () => {
           try {
             await navigator.clipboard.writeText(user.display_id);
@@ -475,9 +618,73 @@
         });
       }
 
+      async function launchPortal(action, busyKey, subscriptionId) {
+        if (_actionBusy || _syncing) return;
+        const A = window.ValVoiceAccount;
+        if (!A?.openBillingPortal) return;
+        _actionBusy = busyKey;
+        _feedback = null;
+        renderAccountPage();
+        try {
+          const result = await A.openBillingPortal({ action, subscriptionId });
+          if (result.popupOpened) {
+            _feedback = {
+              type: 'success',
+              message: 'Opened your secure Paddle billing portal in a new tab. Use Sync Status if you make changes and return.',
+            };
+          } else {
+            _feedback = {
+              type: 'info',
+              message: 'Your browser blocked opening a new tab automatically. Use the secure link below to open your billing portal.',
+              fallbackUrl: result.redirectUrl,
+              fallbackLabel: action === 'update_payment_method' ? 'Open Payment Method Portal' : 'Open Billing Portal',
+            };
+          }
+        } catch (err) {
+          _feedback = {
+            type: 'error',
+            message: err.message || 'Unable to open billing portal right now.',
+          };
+        } finally {
+          _actionBusy = null;
+          renderAccountPage();
+        }
+      }
+
+      async function executeCancellation(effectiveFrom, subscriptionId) {
+        if (_actionBusy || _syncing) return;
+        const A = window.ValVoiceAccount;
+        if (!A?.cancelSubscription) return;
+        _actionBusy = effectiveFrom === 'immediately' ? 'cancel_immediately' : 'cancel_period_end';
+        _feedback = null;
+        renderAccountPage();
+        try {
+          const res = await A.cancelSubscription({ effectiveFrom, subscriptionId });
+          _confirmCancelMode = null;
+          if (res.already_canceled) {
+            _feedback = { type: 'info', message: 'This subscription was already canceled on Paddle. Your account status is up to date.' };
+          } else if (res.already_scheduled) {
+            _feedback = { type: 'info', message: 'Cancellation at the end of the billing period is already scheduled.' };
+          } else if (effectiveFrom === 'immediately') {
+            _feedback = { type: 'success', message: 'Your subscription has been canceled immediately and your membership status has been updated.' };
+          } else {
+            _feedback = { type: 'success', message: 'Cancellation scheduled for the end of your current billing period. Your Pro access remains active until then.' };
+          }
+        } catch (err) {
+          _feedback = {
+            type: 'error',
+            message: err.message || 'Unable to complete subscription cancellation.',
+          };
+        } finally {
+          _actionBusy = null;
+          renderAccountPage();
+        }
+      }
+
       async function triggerSync() {
-        if (_syncing) return;
+        if (_syncing || _actionBusy) return;
         _syncing = true;
+        _feedback = null;
         renderAccountPage();
         try {
           await window.ValVoiceAccount?.refreshAccount({ sync: true });

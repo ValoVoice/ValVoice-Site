@@ -2378,12 +2378,184 @@ a.clickable-step:hover {
     color: #fbbf24;
 }
 
+.vv-feedback-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.vv-feedback-banner i {
+    margin-top: 3px;
+    flex-shrink: 0;
+}
+
+.vv-feedback-content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vv-feedback-success {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #d1fae5;
+}
+
+.vv-feedback-success i { color: #10b981; }
+
+.vv-feedback-error {
+    background: rgba(255, 70, 85, 0.12);
+    border: 1px solid rgba(255, 70, 85, 0.35);
+    color: #ffe4e6;
+}
+
+.vv-feedback-error i { color: #ff4655; }
+
+.vv-feedback-info {
+    background: rgba(251, 191, 36, 0.12);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    color: #fef3c7;
+}
+
+.vv-feedback-info i { color: #fbbf24; }
+
+.vv-billing-actions-panel {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.vv-billing-actions-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.vv-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    padding: 10px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.vv-action-btn:disabled,
+.vv-btn-warn:disabled,
+.vv-btn-danger:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.vv-btn-warn {
+    background: rgba(251, 191, 36, 0.12);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    color: #fcd34d;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.vv-btn-warn:hover:not(:disabled) {
+    background: rgba(251, 191, 36, 0.22);
+    border-color: rgba(251, 191, 36, 0.55);
+}
+
+.vv-btn-danger {
+    background: rgba(255, 70, 85, 0.14);
+    border: 1px solid rgba(255, 70, 85, 0.4);
+    color: #ff7b86;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.vv-btn-danger:hover:not(:disabled) {
+    background: rgba(255, 70, 85, 0.24);
+    border-color: rgba(255, 70, 85, 0.65);
+}
+
+.vv-cancel-confirm-box {
+    padding: 16px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vv-confirm-warn {
+    background: rgba(251, 191, 36, 0.08);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.vv-confirm-danger {
+    background: rgba(255, 70, 85, 0.1);
+    border: 1px solid rgba(255, 70, 85, 0.42);
+}
+
+.vv-confirm-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.95rem;
+    color: #fff;
+}
+
+.vv-confirm-danger .vv-confirm-header i { color: #ff4655; }
+.vv-confirm-warn .vv-confirm-header i { color: #fbbf24; }
+
+.vv-cancel-confirm-box p {
+    font-size: 0.87rem;
+    color: rgba(255, 255, 255, 0.84);
+    line-height: 1.5;
+}
+
+.vv-confirm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+}
+
 @media (max-width: 768px) {
     .vv-account-grid {
         grid-template-columns: 1fr;
     }
     .vv-account-page-header h1 {
         font-size: 1.85rem;
+    }
+    .vv-billing-actions-grid,
+    .vv-confirm-actions {
+        flex-direction: column;
+    }
+    .vv-action-btn,
+    .vv-confirm-actions button {
+        width: 100%;
     }
 }
 

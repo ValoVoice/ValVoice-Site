@@ -592,12 +592,13 @@ async function syncUserEntitlements(req, res, deps = {}) {
   );
 
   // 6. Resolve authoritative account state & sign fresh Ed25519 token
-  const [entitlementRows, profiles, updatedSubs, updatedPurchases, updatedEnts] = await Promise.all([
+  const [entitlementRows, profiles, updatedSubs, updatedPurchases, updatedEnts, billingCustomers] = await Promise.all([
     db.rpc('get_effective_entitlement', { p_user_id: user.id }),
     db.query('profiles', 'GET', `id=eq.${encodeURIComponent(user.id)}&select=id,display_id,email,is_confirmed`),
-    db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=5`),
+    db.query('subscriptions', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=25`),
     db.query('purchases', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
     db.query('entitlements', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=10`),
+    db.query('billing_customers', 'GET', `user_id=eq.${encodeURIComponent(user.id)}&order=updated_at.desc&limit=5`).catch(() => []),
   ]);
 
   const entitlement = Array.isArray(entitlementRows) ? entitlementRows[0] : entitlementRows;
@@ -635,6 +636,7 @@ async function syncUserEntitlements(req, res, deps = {}) {
     subscriptions: updatedSubs,
     purchases: updatedPurchases,
     entitlements: updatedEnts,
+    billingCustomers,
     now: new Date(nowMs),
   });
 
