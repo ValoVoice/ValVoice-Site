@@ -894,6 +894,23 @@ footer {
     box-shadow: 0 5px 15px rgba(255,70,85,0.3);
 }
 
+.footer-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.footer-badges .footer-peerpush-badge {
+    margin-top: 0;
+    line-height: 0;
+}
+
+.footer-fazier-badge {
+    line-height: 0;
+}
+
 .footer-peerpush-badge {
     margin-top: 20px;
 }
@@ -927,6 +944,22 @@ footer {
     max-width: 100%;
     filter: brightness(1.12) invert(1) hue-rotate(180deg) saturate(1.25) contrast(1.08);
     mix-blend-mode: lighten;
+}
+
+.footer-fazier-badge a {
+    display: inline-block;
+    line-height: 0;
+}
+
+.footer-fazier-badge a:focus-visible {
+    outline: 2px solid var(--valorant-red);
+    outline-offset: 4px;
+}
+
+.footer-fazier-badge img {
+    display: block;
+    max-width: 100%;
+    height: auto;
 }
 
 .footer-links {
