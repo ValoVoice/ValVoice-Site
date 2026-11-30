@@ -105,12 +105,13 @@ describe('1. Public Config Endpoint (api/config.js)', () => {
   it('trims whitespace from env values', async () => {
     process.env.SUPABASE_URL = '  https://test.supabase.co  ';
     process.env.SUPABASE_ANON_KEY = '  key  ';
-    process.env.PADDLE_CLIENT_TOKEN = '  token  ';
+    process.env.PADDLE_CLIENT_TOKEN = '  test_token  ';
     process.env.PADDLE_ENVIRONMENT = '  Sandbox  ';
 
     const handler = require(configPath);
     const { body } = await _invoke(handler, 'GET');
     assert.strictEqual(body.supabaseUrl, 'https://test.supabase.co');
+    assert.strictEqual(body.paddleClientToken, 'test_token');
     assert.strictEqual(body.paddleEnvironment, 'sandbox');
   });
 });

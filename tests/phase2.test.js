@@ -41,7 +41,8 @@ function setTestEnv(overrides = {}) {
   const defaults = {
     SUPABASE_URL: 'https://test-project.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key-' + crypto.randomBytes(8).toString('hex'),
-    PADDLE_API_KEY: 'test-paddle-api-key-' + crypto.randomBytes(8).toString('hex'),
+    PADDLE_API_KEY: 'pdl_sdbx_test_api_key_' + crypto.randomBytes(8).toString('hex'),
+    PADDLE_CLIENT_TOKEN: 'test_mock_phase2_client_token',
     PADDLE_WEBHOOK_SECRET_KEY: TEST_WEBHOOK_SECRET,
     PADDLE_ENVIRONMENT: 'sandbox',
     PADDLE_PRICE_MONTHLY: 'pri_01monthly_test',
@@ -112,13 +113,49 @@ describe('1. Environment Variable Validation', () => {
     assert.doesNotThrow(() => validateEnv());
   });
 
-  test('env() throws on production Paddle environment (guard)', () => {
+  test('env() requires explicit Live catalog and webhook secret for production and blocks sandbox credential reuse', () => {
     _resetForTest();
     setTestEnv({ PADDLE_ENVIRONMENT: 'production' });
     const { validateEnv } = require('../lib/env');
-    assert.throws(() => validateEnv(), /Live Paddle production payments are not enabled/);
-    setTestEnv(); // restore
+    assert.throws(() => validateEnv(), /Environment configuration error|PADDLE_API_KEY prefix is invalid/);
+
+    // Production with pdl_live_/live_ but WITHOUT explicit PADDLE_LIVE_* catalog/webhook fails closed
     _resetForTest();
+    setTestEnv({
+      PADDLE_ENVIRONMENT: 'production',
+      PADDLE_API_KEY: 'pdl_live_synthetic_unit_test_key_001',
+      PADDLE_CLIENT_TOKEN: 'live_synthetic_unit_test_token_001',
+    });
+    assert.throws(() => validateEnv(), /Environment configuration error/);
+
+    // Complete explicit Live configuration passes
+    const savedExtraKeys = [
+      'PADDLE_SANDBOX_WEBHOOK_SECRET_KEY',
+      'PADDLE_LIVE_WEBHOOK_SECRET_KEY',
+      'PADDLE_LIVE_PRICE_MONTHLY',
+      'PADDLE_LIVE_PRICE_ANNUAL',
+      'PADDLE_LIVE_PRICE_LIFETIME',
+      'PADDLE_LIVE_ALLOWED_PRODUCT_IDS',
+    ];
+    try {
+      _resetForTest();
+      setTestEnv({
+        PADDLE_ENVIRONMENT: 'production',
+        PADDLE_API_KEY: 'pdl_live_synthetic_unit_test_key_001',
+        PADDLE_CLIENT_TOKEN: 'live_synthetic_unit_test_token_001',
+        PADDLE_SANDBOX_WEBHOOK_SECRET_KEY: TEST_WEBHOOK_SECRET,
+        PADDLE_LIVE_WEBHOOK_SECRET_KEY: 'pdl_ntfset_synthetic_live_phase2_001',
+        PADDLE_LIVE_PRICE_MONTHLY: 'pri_01live_monthly_test',
+        PADDLE_LIVE_PRICE_ANNUAL: 'pri_01live_annual_test',
+        PADDLE_LIVE_PRICE_LIFETIME: 'pri_01live_lifetime_test',
+        PADDLE_LIVE_ALLOWED_PRODUCT_IDS: 'pro_01live_test',
+      });
+      assert.doesNotThrow(() => validateEnv());
+    } finally {
+      for (const k of savedExtraKeys) delete process.env[k];
+      setTestEnv(); // restore sandbox
+      _resetForTest();
+    }
   });
 
   test('env() throws when ENTITLEMENT_TOKEN_TTL_SECONDS is too small', () => {

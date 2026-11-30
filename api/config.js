@@ -21,6 +21,8 @@
 
 'use strict';
 
+const { normalizePaddleEnvironment, validatePaddleClientToken } = require('../lib/env');
+
 const PUBLIC_ENV_KEYS = [
   'SUPABASE_URL',
   'SUPABASE_ANON_KEY',
@@ -54,14 +56,27 @@ module.exports = (req, res) => {
     return res.end(JSON.stringify({ error: 'Server configuration incomplete' }));
   }
 
-  // Cache for 5 minutes — these values rarely change
+  // Fail closed if PADDLE_ENVIRONMENT or PADDLE_CLIENT_TOKEN prefix is invalid/mismatched
+  let paddleEnvironment;
+  let paddleClientToken;
+  try {
+    paddleEnvironment = normalizePaddleEnvironment(process.env.PADDLE_ENVIRONMENT);
+    paddleClientToken = validatePaddleClientToken(process.env.PADDLE_CLIENT_TOKEN, paddleEnvironment);
+  } catch (err) {
+    console.error(`[Config] Invalid Paddle public configuration: ${err.message}`);
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(JSON.stringify({ error: 'Server configuration invalid' }));
+  }
+
+  // Cache for 5 minutes — note during Live cutover that stale CDN responses can serve old env up to 300s until purged.
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
   res.setHeader('Content-Type', 'application/json');
   res.statusCode = 200;
   return res.end(JSON.stringify({
     supabaseUrl:       process.env.SUPABASE_URL.trim(),
     supabaseAnonKey:   process.env.SUPABASE_ANON_KEY.trim(),
-    paddleClientToken: process.env.PADDLE_CLIENT_TOKEN.trim(),
-    paddleEnvironment: process.env.PADDLE_ENVIRONMENT.trim().toLowerCase(),
+    paddleClientToken,
+    paddleEnvironment,
   }));
 };

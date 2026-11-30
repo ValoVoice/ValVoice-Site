@@ -30,7 +30,8 @@ const { publicKey: TEST_PUB, privateKey: TEST_PRIV } = crypto.generateKeyPairSyn
 Object.assign(process.env, {
   SUPABASE_URL: 'https://test-project.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
-  PADDLE_API_KEY: 'test-paddle-api-key',
+  PADDLE_API_KEY: 'pdl_sdbx_test_fulfillment_api_key',
+  PADDLE_CLIENT_TOKEN: 'test_mock_fulfillment_client_token',
   PADDLE_WEBHOOK_SECRET_KEY: 'test-webhook-secret-key',
   PADDLE_ENVIRONMENT: 'sandbox',
   PADDLE_PRICE_MONTHLY: 'pri_01m7jkc2ede35h66a782903snk',

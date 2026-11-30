@@ -49,7 +49,8 @@ const PROD_VALVOICE = 'pro_01m7jjzd882y246v62y0test11';
 Object.assign(process.env, {
   SUPABASE_URL: 'https://test-project.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
-  PADDLE_API_KEY: 'test-paddle-api-key',
+  PADDLE_API_KEY: 'pdl_sdbx_test_integrity_api_key',
+  PADDLE_CLIENT_TOKEN: 'test_mock_integrity_client_token',
   PADDLE_WEBHOOK_SECRET_KEY: PRIMARY_WEBHOOK_SECRET,
   PADDLE_ENVIRONMENT: 'sandbox',
   PADDLE_PRICE_MONTHLY: PRICE_MONTHLY,

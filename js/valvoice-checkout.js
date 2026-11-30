@@ -1,8 +1,9 @@
 /**
- * ValVoice Frontend — Paddle Sandbox Checkout Module
+ * ValVoice Frontend — Paddle Checkout Module
  *
  * Connects pricing buttons to the deployed backend and launches
- * Paddle Sandbox overlay checkout.
+ * Paddle overlay checkout in the explicitly configured environment
+ * (`sandbox` or `production`). Never falls back silently on invalid config.
  *
  * Requires:
  *   - valvoice-auth.js loaded first (window.ValVoiceAuth)
@@ -19,6 +20,11 @@
   let _checkoutInProgress = false;
   let _activeTransactionId = null;
 
+  const PADDLE_CLIENT_ENV_SPEC = {
+    sandbox: { env: 'sandbox', tokenPrefix: 'test_' },
+    production: { env: 'production', tokenPrefix: 'live_' },
+  };
+
   /** Map frontend billing period names to backend tier names */
   const TIER_MAP = {
     monthly:  'monthly',
@@ -26,6 +32,27 @@
     annual:   'annual',
     lifetime: 'lifetime',
   };
+
+  function _resolvePaddleClientConfig(config) {
+    const rawEnv = typeof config?.paddleEnvironment === 'string'
+      ? config.paddleEnvironment.trim().toLowerCase()
+      : '';
+    const spec = PADDLE_CLIENT_ENV_SPEC[rawEnv];
+    if (!spec) {
+      throw new Error('Invalid or missing Paddle environment configuration — checkout disabled');
+    }
+
+    const token = typeof config?.paddleClientToken === 'string'
+      ? config.paddleClientToken.trim()
+      : '';
+    if (!token || !token.startsWith(spec.tokenPrefix) || token.length <= spec.tokenPrefix.length || /\s/.test(token)) {
+      throw new Error(
+        `Paddle client token does not match configured environment (${spec.env}) — checkout disabled`
+      );
+    }
+
+    return { environment: spec.env, token };
+  }
 
   function init() {
     if (_initPromise) return _initPromise;
@@ -36,26 +63,32 @@
   async function _doInit() {
     try {
       const config = await ValVoiceAuth.init();
+      const { environment, token } = _resolvePaddleClientConfig(config);
 
       if (!window.Paddle) {
+        _paddleInitialized = false;
         console.warn('[ValVoiceCheckout] Paddle.js not loaded');
         return config;
       }
 
-      if (!config.paddleEnvironment || config.paddleEnvironment !== 'sandbox') {
-        throw new Error('Paddle environment is not sandbox — checkout disabled for safety');
+      if (!window.Paddle.Environment || typeof window.Paddle.Environment.set !== 'function') {
+        throw new Error('Paddle.Environment.set API unavailable — checkout disabled');
+      }
+      if (typeof window.Paddle.Initialize !== 'function') {
+        throw new Error('Paddle.Initialize API unavailable — checkout disabled');
       }
 
-      Paddle.Environment.set('sandbox');
+      Paddle.Environment.set(environment);
       Paddle.Initialize({
-        token: config.paddleClientToken,
+        token,
         eventCallback: _handlePaddleEvent,
       });
 
       _paddleInitialized = true;
-      console.log('[ValVoiceCheckout] Paddle.js initialized (sandbox)');
+      console.log(`[ValVoiceCheckout] Paddle.js initialized (${environment})`);
       return config;
     } catch (err) {
+      _paddleInitialized = false;
       console.error('[ValVoiceCheckout] Init failed:', err.message);
       _initPromise = null;
       throw err;
