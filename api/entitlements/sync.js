@@ -253,7 +253,7 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
     return aMs - bMs;
   });
 
-  const adjSummary = summarizeTransactionAdjustments(sortedAdjustments);
+  const adjSummary = summarizeTransactionAdjustments(sortedAdjustments, { transaction: liveTxn });
   const effectiveStatus = adjSummary.effectivePurchaseStatus; // 'completed' | 'refunded' | 'disputed'
 
   // Determine whether subscription entitlement should be revoked or restored
@@ -309,7 +309,7 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
     const adj = sortedAdjustments[i];
     if (!adj?.id) continue;
     const isLast = i === sortedAdjustments.length - 1;
-    const evalAdj = evaluateAdjustment(adj);
+    const evalAdj = evaluateAdjustment(adj, { transaction: liveTxn });
     const fields = extractAdjustmentFields(adj);
 
     await applyPurchaseAndAdjustmentRpc({

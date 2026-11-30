@@ -361,21 +361,30 @@ async function handleTransactionCompleted(event, occurredAt, deps = {}) {
     preexistingAdjustments = await db.query(
       'adjustments',
       'GET',
-      `transaction_id=eq.${encodeURIComponent(txn.id)}&select=id,action,status,adjustment_type,raw_items,occurred_at,paddle_updated_at,paddle_created_at`
+      `transaction_id=eq.${encodeURIComponent(txn.id)}&select=id,action,status,adjustment_type,amount_cents,currency,raw_items,totals,occurred_at,paddle_updated_at,paddle_created_at`
     ) || [];
   } catch {
     preexistingAdjustments = [];
   }
 
-  const adjSummary = summarizeTransactionAdjustments(preexistingAdjustments);
+  const adjSummary = summarizeTransactionAdjustments(preexistingAdjustments, { transaction: txn });
   const purchaseStatus = adjSummary.effectivePurchaseStatus;
-  const entitlementEffect = validation.isLifetime && purchaseStatus === 'completed'
-    ? 'grant_lifetime'
-    : 'none';
+  let entitlementEffect = 'none';
+  let revokeSubEntitlement = false;
+
+  if (purchaseStatus === 'refunded' || purchaseStatus === 'disputed') {
+    entitlementEffect = 'revoke';
+    if (txn.subscription_id) {
+      revokeSubEntitlement = await shouldRevokeSubscriptionForTransaction(txn.id, txn.subscription_id, txn, db);
+    }
+  } else if (validation.isLifetime && purchaseStatus === 'completed') {
+    entitlementEffect = 'grant_lifetime';
+  }
 
   const { userId, isLifetime, billingEmail } = await persistTransactionViaRpc(txn, {
     purchaseStatus,
     entitlementEffect,
+    revokeSubscriptionEntitlement: revokeSubEntitlement,
     occurredAt,
     paddleUpdatedAt: txn.updated_at || null,
   }, db, paddle);
@@ -436,16 +445,25 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
     throw new Error(`${event.event_type}: missing adjustment id or transaction_id`);
   }
 
-  const evaluation = evaluateAdjustment(event);
   const adjFields = extractAdjustmentFields(data);
 
   const purchases = await db.query(
     'purchases',
     'GET',
-    `id=eq.${encodeURIComponent(txnId)}&select=id,user_id,customer_id,subscription_id,status,is_lifetime,price_id,product_id,created_at,last_event_occurred_at`
+    `id=eq.${encodeURIComponent(txnId)}&select=id,user_id,customer_id,subscription_id,status,amount_cents,currency,is_lifetime,price_id,product_id,created_at,last_event_occurred_at`
   );
   const existingPurchase = purchases?.[0] || null;
-  const subId = data.subscription_id || existingPurchase?.subscription_id || null;
+  let txnForContext = existingPurchase;
+  if ((!existingPurchase || !(existingPurchase.amount_cents > 0) || !existingPurchase.currency) && typeof paddle?.getTransaction === 'function') {
+    try {
+      txnForContext = await paddle.getTransaction(txnId, { includeAdjustments: true });
+    } catch {
+      txnForContext = existingPurchase;
+    }
+  }
+
+  const subId = data.subscription_id || existingPurchase?.subscription_id || txnForContext?.subscription_id || null;
+  const evaluation = evaluateAdjustment(event, { transaction: txnForContext });
 
   const userId = normalizeUuid(await resolveUserId(data, {
     existingUserId: existingPurchase?.user_id,
@@ -463,8 +481,8 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
     entitlementEffect = 'revoke';
 
     if (subId) {
-      let txnForPeriodCheck = null;
-      if (!existingPurchase && typeof paddle?.getTransaction === 'function') {
+      let txnForPeriodCheck = txnForContext !== existingPurchase ? txnForContext : null;
+      if (!existingPurchase && !txnForPeriodCheck && typeof paddle?.getTransaction === 'function') {
         try {
           txnForPeriodCheck = await paddle.getTransaction(txnId, { includeAdjustments: false });
         } catch {
@@ -472,6 +490,40 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
         }
       }
       revokeSubEntitlement = await shouldRevokeSubscriptionForTransaction(txnId, subId, txnForPeriodCheck, db);
+    }
+  } else if (evaluation.action === 'refund' && evaluation.status === 'approved' && !evaluation.isTaxOnly && !evaluation.shouldCheckReversal) {
+    // Check whether multiple approved adjustments on this transaction collectively equal the full transaction total.
+    const dbAdjs = (await db.query(
+      'adjustments',
+      'GET',
+      `transaction_id=eq.${encodeURIComponent(txnId)}&select=id,action,status,adjustment_type,amount_cents,currency,raw_items,totals,occurred_at,paddle_updated_at,paddle_created_at`
+    ).catch(() => [])) || [];
+
+    const mergedById = new Map();
+    for (const row of dbAdjs) {
+      if (row?.id) mergedById.set(row.id, row);
+    }
+    if (Array.isArray(txnForContext?.adjustments)) {
+      for (const row of txnForContext.adjustments) {
+        if (row?.id) mergedById.set(row.id, row);
+      }
+    }
+    mergedById.set(adjId, data);
+
+    const cumulativeSummary = summarizeTransactionAdjustments([...mergedById.values()], {
+      transaction: txnForContext,
+    });
+    if (cumulativeSummary.hasActiveFullRefund) {
+      purchaseStatus = 'refunded';
+      entitlementEffect = 'revoke';
+      if (subId) {
+        revokeSubEntitlement = await shouldRevokeSubscriptionForTransaction(
+          txnId,
+          subId,
+          txnForContext !== existingPurchase ? txnForContext : null,
+          db
+        );
+      }
     }
   } else if (evaluation.shouldCheckReversal) {
     // Reversals MUST verify authoritative transaction + adjustment + subscription state from Paddle
@@ -501,7 +553,7 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
     const dbAdjs = (await db.query(
       'adjustments',
       'GET',
-      `transaction_id=eq.${encodeURIComponent(txnId)}&select=id,action,status,adjustment_type,raw_items,occurred_at,paddle_updated_at,paddle_created_at`
+      `transaction_id=eq.${encodeURIComponent(txnId)}&select=id,action,status,adjustment_type,amount_cents,currency,raw_items,totals,occurred_at,paddle_updated_at,paddle_created_at`
     )) || [];
 
     // Merge authoritative adjustments with DB rows & incoming webhook payload (Paddle live wins by id)
@@ -518,7 +570,7 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
       mergedById.set(adjId, data);
     }
 
-    const summary = summarizeTransactionAdjustments([...mergedById.values()]);
+    const summary = summarizeTransactionAdjustments([...mergedById.values()], { transaction: liveTxn });
     const liveTxnStatus = String(liveTxn.status || '').toLowerCase();
 
     if (liveTxnStatus !== 'completed') {

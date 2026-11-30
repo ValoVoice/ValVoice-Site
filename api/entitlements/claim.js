@@ -105,13 +105,13 @@ async function claimPurchase(req, res, deps = {}) {
   const dbAdjs = await db.query(
     'adjustments',
     'GET',
-    `transaction_id=eq.${encodeURIComponent(txnId)}&select=id,action,status,adjustment_type,raw_items,occurred_at`
+    `transaction_id=eq.${encodeURIComponent(txnId)}&select=id,action,status,adjustment_type,amount_cents,currency,raw_items,totals,occurred_at`
   ).catch(() => []);
   const combinedAdjs = [
     ...(dbAdjs || []),
     ...(Array.isArray(liveTxn?.adjustments) ? liveTxn.adjustments : []),
   ];
-  const adjSummary = summarizeTransactionAdjustments(combinedAdjs);
+  const adjSummary = summarizeTransactionAdjustments(combinedAdjs, { transaction: liveTxn || purchase });
   if (adjSummary.effectivePurchaseStatus !== 'completed') {
     return json(res, 403, {
       error: `Purchase is not in a claimable state (status: ${adjSummary.effectivePurchaseStatus}).`,

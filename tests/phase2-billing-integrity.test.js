@@ -66,6 +66,7 @@ const {
   verifyPaddleWebhook,
   parsePaddleSignatureHeader,
   evaluateAdjustment,
+  resolveAdjustmentType,
   WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS,
 } = require('../lib/webhook');
 const {
@@ -583,9 +584,10 @@ function createIntegrityDb(seed = {}) {
 
         // Pre-existing out-of-order adjustments on this transaction
         const preAdjs = [...state.adjustments.values()].filter((a) => a.transaction_id === txnId);
-        const hasPreRevoking = preAdjs.some((a) => evaluateAdjustment({
-          action: a.action, status: a.status, type: a.adjustment_type, items: a.raw_items,
-        }).shouldRevoke);
+        const preSummary = summarizeTransactionAdjustments(preAdjs, {
+          transaction: purchase || { amount_cents: params.p_amount_cents, currency: params.p_currency },
+        });
+        const hasPreRevoking = preSummary.effectivePurchaseStatus !== 'completed';
 
         if (purchase) {
           let nextStatus = params.p_purchase_status || purchase.status;
@@ -658,6 +660,7 @@ function createIntegrityDb(seed = {}) {
               paddle_created_at: params.p_adjustment_created_at || null,
               paddle_updated_at: params.p_adjustment_updated_at || null,
               raw_items: params.p_adjustment_items || [],
+              totals: params.p_adjustment_totals || null,
               raw_totals: params.p_adjustment_totals || null,
             });
           } else {
@@ -2440,5 +2443,566 @@ describe('Phase 2 Integrity 11 — Migration & Rollback SQL Invariants', () => {
     assert.match(runbookMd, /DROP FUNCTION IF EXISTS public\.claim_checkout_session/);
     assert.match(runbookMd, /DROP FUNCTION IF EXISTS public\.complete_checkout_session/);
     assert.match(runbookMd, /DROP FUNCTION IF EXISTS public\.check_sync_cooldown/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 12. Phase 8.2.1 — Refund Integrity & Account 2 Live Payload Regression Suite
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 8.2.1 — Item-Level & Cumulative Refund Integrity Regression Suite', () => {
+  const ACCOUNT2_UID = '28f6a64a-e092-48cd-bee8-dfea49dda497';
+  const ACCOUNT2_CTM = 'ctm_01m8pnr6q4xma86cayaens0k5c';
+  const ACCOUNT2_SUB = 'sub_01m8pnv2dq2kv259xhrh1qs927';
+  const ACCOUNT2_TXN = 'txn_01m8pnr7gea9agw18yf20htm6r';
+  const ACCOUNT2_ADJ = 'adj_01m8ppww00chkh4a0m7ra8vwzd';
+  const ACCOUNT2_PRICE = 'pri_01m7jkhxg4hx76rs0q9xgw80ac';
+  const ACCOUNT2_PROD = 'pro_01m7jk5h34kfsq3n39tezz0qec';
+
+  const MANUAL_UID = '7fead54d-3a7b-42f0-8902-63fb98ac97cf';
+  const OTHER_UID = '0e192fc5-57bc-4f94-a9a9-ce705a431aae';
+
+  function account2CreatedAdjustmentEvent() {
+    return {
+      event_id: 'evt_01m8ppww121xd57syfka2mtsnd',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-30T17:09:02.114791Z',
+      notification_id: 'ntf_01m8ppwwd58c1jgvfxfskdh169',
+      data: {
+        id: ACCOUNT2_ADJ,
+        type: 'partial',
+        items: [
+          {
+            id: 'adjitm_01m8ppww00chkh4a0m7tg3j7g2',
+            type: 'full',
+            amount: '138613',
+            totals: { tax: '21144', total: '138613', subtotal: '117469' },
+            item_id: 'txnitm_01m8pntdttkyqdbfpwpdrkd6rm',
+            proration: null,
+          },
+        ],
+        action: 'refund',
+        reason: 'Sandbox technical verification',
+        status: 'pending_approval',
+        totals: {
+          fee: '11551',
+          tax: '21144',
+          total: '138613',
+          earnings: '105918',
+          subtotal: '117469',
+          retained_fee: '0',
+          currency_code: 'INR',
+        },
+        created_at: '2026-11-30T17:09:02.104441Z',
+        updated_at: '2026-11-30T17:09:02.104441Z',
+        customer_id: ACCOUNT2_CTM,
+        currency_code: 'INR',
+        transaction_id: ACCOUNT2_TXN,
+        subscription_id: ACCOUNT2_SUB,
+        credit_applied_to_balance: null,
+      },
+    };
+  }
+
+  function account2ApprovedAdjustmentEvent() {
+    const base = account2CreatedAdjustmentEvent();
+    return {
+      ...base,
+      event_id: 'evt_01m8ppyw0w8dtphaw9950x5g9k',
+      event_type: 'adjustment.updated',
+      occurred_at: '2026-11-30T17:10:07.644291Z',
+      notification_id: 'ntf_01m8ppywbb6aqbj84f1erscnkt',
+      data: {
+        ...base.data,
+        status: 'approved',
+        totals: { ...base.data.totals, retained_fee: '11551' },
+        updated_at: '2026-11-30T17:10:07.630398Z',
+      },
+    };
+  }
+
+  function withAccount2CatalogEnv(fn) {
+    const prevAnnual = process.env.PADDLE_PRICE_ANNUAL;
+    const prevProds = process.env.PADDLE_ALLOWED_PRODUCT_IDS;
+    process.env.PADDLE_PRICE_ANNUAL = ACCOUNT2_PRICE;
+    process.env.PADDLE_ALLOWED_PRODUCT_IDS = `${PROD_VALVOICE},${ACCOUNT2_PROD}`;
+    return Promise.resolve()
+      .then(fn)
+      .finally(() => {
+        process.env.PADDLE_PRICE_ANNUAL = prevAnnual;
+        if (prevProds === undefined) delete process.env.PADDLE_ALLOWED_PRODUCT_IDS;
+        else process.env.PADDLE_ALLOWED_PRODUCT_IDS = prevProds;
+      });
+  }
+
+  function account2PaddleMock(overrides = {}) {
+    const annualEnd = futureIso(365);
+    const liveSub = {
+      id: ACCOUNT2_SUB,
+      customer_id: ACCOUNT2_CTM,
+      status: 'active',
+      custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+      items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+      current_billing_period: { starts_at: '2026-11-30T16:50:34.197523Z', ends_at: annualEnd },
+      updated_at: '2026-11-30T16:50:34.710Z',
+    };
+    const approvedAdj = account2ApprovedAdjustmentEvent().data;
+    const liveTxn = {
+      id: ACCOUNT2_TXN,
+      customer_id: ACCOUNT2_CTM,
+      subscription_id: ACCOUNT2_SUB,
+      status: 'completed',
+      currency_code: 'INR',
+      invoice_number: '152975-10004',
+      custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+      details: { totals: { subtotal: '117469', tax: '21144', total: '138613', currency_code: 'INR' } },
+      items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+      billing_period: { starts_at: '2026-11-30T16:50:34.197523Z', ends_at: annualEnd },
+      adjustments: [approvedAdj],
+      updated_at: '2026-11-30T16:50:35.504Z',
+    };
+    return mockPaddleApi({
+      getSubscription: async () => liveSub,
+      getTransaction: async () => liveTxn,
+      getPrice: async (priceId) => ({ id: priceId, product_id: ACCOUNT2_PROD }),
+      listSubscriptionsByCustomer: async () => [liveSub],
+      listTransactionsByCustomer: async () => [liveTxn],
+      getCustomer: async (cid) => ({ id: cid, email: 'shreyashgupta999@gmail.com' }),
+      ...overrides,
+    });
+  }
+
+  test('Classifies exact Account 2 payload (top-level type=partial, items[0].type=full) accurately for pending, approved, rejected, and genuine partial', () => {
+    const pendingEv = account2CreatedAdjustmentEvent();
+    const pendingRes = evaluateAdjustment(pendingEv);
+    assert.equal(resolveAdjustmentType(pendingEv.data), 'full');
+    assert.equal(pendingRes.adjustmentType, 'full');
+    assert.equal(pendingRes.isPartial, false);
+    assert.equal(pendingRes.shouldRevoke, false);
+    assert.equal(pendingRes.purchaseStatus, null);
+    assert.equal(pendingRes.reason, 'refund_pending_approval');
+
+    const approvedEv = account2ApprovedAdjustmentEvent();
+    const approvedRes = evaluateAdjustment(approvedEv);
+    assert.equal(resolveAdjustmentType(approvedEv.data), 'full');
+    assert.equal(approvedRes.adjustmentType, 'full');
+    assert.equal(approvedRes.isPartial, false);
+    assert.equal(approvedRes.shouldRevoke, true);
+    assert.equal(approvedRes.purchaseStatus, 'refunded');
+    assert.equal(approvedRes.reason, 'full_refund_approved');
+
+    const rejectedEv = {
+      ...approvedEv,
+      data: { ...approvedEv.data, status: 'rejected' },
+    };
+    const rejectedRes = evaluateAdjustment(rejectedEv);
+    assert.equal(rejectedRes.shouldRevoke, false);
+    assert.equal(rejectedRes.purchaseStatus, null);
+    assert.equal(rejectedRes.reason, 'refund_rejected');
+
+    // Genuine partial refund (< full transaction total) must keep entitlement active
+    const genuinePartial = evaluateAdjustment({
+      action: 'refund',
+      status: 'approved',
+      type: 'partial',
+      currency_code: 'INR',
+      totals: { total: '50000', currency_code: 'INR' },
+      items: [{ id: 'adjitm_p1', type: 'partial', amount: '50000' }],
+    }, { transaction: { amount_cents: 138613, currency: 'INR' } });
+    assert.equal(genuinePartial.adjustmentType, 'partial');
+    assert.equal(genuinePartial.isPartial, true);
+    assert.equal(genuinePartial.shouldRevoke, false);
+    assert.equal(genuinePartial.reason, 'partial_refund_goodwill');
+
+    // Multi-item partial where item says 'full' for only half of total INR transaction remains partial until full total refunded
+    const subsetItem = evaluateAdjustment({
+      action: 'refund',
+      status: 'approved',
+      type: 'partial',
+      currency_code: 'INR',
+      totals: { total: '69306', currency_code: 'INR' },
+      items: [{ id: 'adjitm_sub', type: 'full', amount: '69306' }],
+    }, { transaction: { amount_cents: 138613, currency: 'INR' } });
+    assert.equal(subsetItem.isPartial, true);
+    assert.equal(subsetItem.shouldRevoke, false);
+  });
+
+  test('End-to-end Account 2 webhook lifecycle: pending preserves Pro, approved revokes, duplicate is idempotent, unrelated grants/users untouched', async () => {
+    await withAccount2CatalogEnv(async () => {
+      const db = createIntegrityDb({
+        authUsers: [ACCOUNT2_UID, MANUAL_UID, OTHER_UID],
+        users: {
+          tok_a2: { id: ACCOUNT2_UID, email: 'shreyashgupta999@gmail.com', email_confirmed_at: '2026-11-30T00:00:00Z' },
+        },
+        profiles: {
+          [ACCOUNT2_UID]: { id: ACCOUNT2_UID, display_id: 'VV-LK2E2BCV', email: 'shreyashgupta999@gmail.com', is_confirmed: true },
+          [MANUAL_UID]: { id: MANUAL_UID, display_id: 'VV-BAR8NH6Y', email: 'valorantvoiceofficials@gmail.com', is_confirmed: true },
+          [OTHER_UID]: { id: OTHER_UID, display_id: 'VV-6U6QYRVC', email: 'shreyash00300@gmail.com', is_confirmed: true },
+        },
+        entitlements: {
+          ent_manual: {
+            id: 'ent_manual', user_id: MANUAL_UID, tier: 'pro', source_type: 'manual_grant',
+            source_id: 'manual_main_pro_grant', status: 'active', is_lifetime: false,
+            valid_from: pastIso(5), valid_until: futureIso(30), last_verified_at: pastIso(1), created_at: pastIso(5), updated_at: pastIso(1),
+          },
+          ent_other: {
+            id: 'ent_other', user_id: OTHER_UID, tier: 'pro', source_type: 'subscription',
+            source_id: 'sub_other_active', status: 'active', is_lifetime: false,
+            valid_from: pastIso(10), valid_until: futureIso(20), last_verified_at: pastIso(1), created_at: pastIso(10), updated_at: pastIso(1),
+          },
+        },
+      });
+      const paddle = account2PaddleMock();
+      const annualEnd = futureIso(365);
+
+      await webhookHandler.processEvent({
+        event_id: 'evt_a2_sub_act',
+        event_type: 'subscription.activated',
+        occurred_at: '2026-11-30T16:50:34.710029Z',
+        data: {
+          id: ACCOUNT2_SUB,
+          customer_id: ACCOUNT2_CTM,
+          status: 'active',
+          custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+          items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+          current_billing_period: { starts_at: '2026-11-30T16:50:34.197523Z', ends_at: annualEnd },
+          updated_at: '2026-11-30T16:50:34.710Z',
+        },
+      }, 'evt_a2_sub_act', '2026-11-30T16:50:34.710029Z', { db, paddle });
+
+      await webhookHandler.processEvent({
+        event_id: 'evt_a2_txn_comp',
+        event_type: 'transaction.completed',
+        occurred_at: '2026-11-30T16:50:35.518912Z',
+        data: {
+          id: ACCOUNT2_TXN,
+          customer_id: ACCOUNT2_CTM,
+          subscription_id: ACCOUNT2_SUB,
+          status: 'completed',
+          invoice_number: '152975-10004',
+          custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+          details: { totals: { total: '138613', currency_code: 'INR' } },
+          items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+          updated_at: '2026-11-30T16:50:35.504Z',
+        },
+      }, 'evt_a2_txn_comp', '2026-11-30T16:50:35.518912Z', { db, paddle });
+
+      // Pending adjustment must keep Pro active
+      const pendingEv = account2CreatedAdjustmentEvent();
+      await webhookHandler.processEvent(pendingEv, pendingEv.event_id, pendingEv.occurred_at, { db, paddle });
+      assert.equal(db.state.purchases.get(ACCOUNT2_TXN).status, 'completed');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'pro');
+
+      // Approved Account 2 refund (top-level type='partial', items[0].type='full') must revoke Pro & mark refunded
+      const approvedEv = account2ApprovedAdjustmentEvent();
+      await webhookHandler.processEvent(approvedEv, approvedEv.event_id, approvedEv.occurred_at, { db, paddle });
+      assert.equal(db.state.purchases.get(ACCOUNT2_TXN).status, 'refunded');
+      assert.equal(db.state.adjustments.get(ACCOUNT2_ADJ).adjustment_type, 'full');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'free');
+
+      // Duplicate webhook delivery must return duplicate without restoring Pro
+      const dupRes = await webhookHandler.processEvent(approvedEv, approvedEv.event_id, approvedEv.occurred_at, { db, paddle });
+      assert.equal(dupRes.status, 'skipped_duplicate');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'free');
+
+      // Token issuance after revocation must issue Free token
+      const tokenRes = await invokeHandler(
+        (req, resObj) => issueEntitlementToken(req, resObj, { db }),
+        { method: 'GET', headers: { authorization: 'Bearer tok_a2' } }
+      );
+      assert.equal(tokenRes.status, 200);
+      assert.equal(tokenRes.body.tier, 'free');
+      assert.equal(verifyEntitlementToken(tokenRes.body.token, TEST_PUB).claims.tier, 'free');
+
+      // Unrelated manual grant and other user's subscription entitlement remain completely untouched
+      assert.equal(db.state.entitlements.get('ent_manual').status, 'active');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: MANUAL_UID }))[0].tier, 'pro');
+      assert.equal(db.state.entitlements.get('ent_other').status, 'active');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: OTHER_UID }))[0].tier, 'pro');
+    });
+  });
+
+  test('Multiple partial refunds collectively becoming full refund revoke entitlement (respecting currency, tax, and pending/rejected)', async () => {
+    await withAccount2CatalogEnv(async () => {
+      const db = createIntegrityDb({
+        authUsers: [ACCOUNT2_UID],
+        profiles: {
+          [ACCOUNT2_UID]: { id: ACCOUNT2_UID, display_id: 'VV-LK2E2BCV', email: 'shreyashgupta999@gmail.com', is_confirmed: true },
+        },
+      });
+      const paddle = account2PaddleMock();
+      const annualEnd = futureIso(365);
+
+      await webhookHandler.processEvent({
+        event_id: 'evt_multi_sub',
+        event_type: 'subscription.activated',
+        occurred_at: '2026-11-30T16:50:34Z',
+        data: {
+          id: ACCOUNT2_SUB,
+          customer_id: ACCOUNT2_CTM,
+          status: 'active',
+          custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+          items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+          current_billing_period: { starts_at: '2026-11-30T16:50:34Z', ends_at: annualEnd },
+          updated_at: '2026-11-30T16:50:34Z',
+        },
+      }, 'evt_multi_sub', '2026-11-30T16:50:34Z', { db, paddle });
+
+      await webhookHandler.processEvent({
+        event_id: 'evt_multi_txn',
+        event_type: 'transaction.completed',
+        occurred_at: '2026-11-30T16:50:35Z',
+        data: {
+          id: ACCOUNT2_TXN,
+          customer_id: ACCOUNT2_CTM,
+          subscription_id: ACCOUNT2_SUB,
+          status: 'completed',
+          custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+          details: { totals: { total: '138613', currency_code: 'INR' } },
+          items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+          updated_at: '2026-11-30T16:50:35Z',
+        },
+      }, 'evt_multi_txn', '2026-11-30T16:50:35Z', { db, paddle });
+
+      // 1st partial approved (60,000 INR) -> keeps Pro active
+      await webhookHandler.processEvent({
+        event_id: 'evt_p1',
+        event_type: 'adjustment.updated',
+        occurred_at: '2026-11-30T17:01:00Z',
+        data: {
+          id: 'adj_p1', transaction_id: ACCOUNT2_TXN, subscription_id: ACCOUNT2_SUB, customer_id: ACCOUNT2_CTM,
+          action: 'refund', status: 'approved', type: 'partial', currency_code: 'INR',
+          items: [{ id: 'ai_1', type: 'partial', amount: '60000' }],
+          totals: { total: '60000', currency_code: 'INR' },
+          updated_at: '2026-11-30T17:01:00Z',
+        },
+      }, 'evt_p1', '2026-11-30T17:01:00Z', { db, paddle });
+      assert.equal(db.state.purchases.get(ACCOUNT2_TXN).status, 'completed');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'pro');
+
+      // Pending + Rejected + Mismatched-Currency partials must NOT push over threshold
+      await webhookHandler.processEvent({
+        event_id: 'evt_p_pend',
+        event_type: 'adjustment.created',
+        occurred_at: '2026-11-30T17:02:00Z',
+        data: {
+          id: 'adj_p_pend', transaction_id: ACCOUNT2_TXN, subscription_id: ACCOUNT2_SUB, customer_id: ACCOUNT2_CTM,
+          action: 'refund', status: 'pending_approval', type: 'partial', currency_code: 'INR',
+          items: [{ id: 'ai_p', type: 'partial', amount: '78613' }],
+          totals: { total: '78613', currency_code: 'INR' },
+          updated_at: '2026-11-30T17:02:00Z',
+        },
+      }, 'evt_p_pend', '2026-11-30T17:02:00Z', { db, paddle });
+
+      await webhookHandler.processEvent({
+        event_id: 'evt_p_usd',
+        event_type: 'adjustment.updated',
+        occurred_at: '2026-11-30T17:03:00Z',
+        data: {
+          id: 'adj_p_usd', transaction_id: ACCOUNT2_TXN, subscription_id: ACCOUNT2_SUB, customer_id: ACCOUNT2_CTM,
+          action: 'refund', status: 'approved', type: 'partial', currency_code: 'USD',
+          items: [{ id: 'ai_u', type: 'partial', amount: '90000' }],
+          totals: { total: '90000', currency_code: 'USD' },
+          updated_at: '2026-11-30T17:03:00Z',
+        },
+      }, 'evt_p_usd', '2026-11-30T17:03:00Z', { db, paddle });
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'pro');
+
+      // 2nd partial approved (78,613 INR): 60,000 + 78,613 = 138,613 -> revokes Pro & marks refunded!
+      await webhookHandler.processEvent({
+        event_id: 'evt_p2',
+        event_type: 'adjustment.updated',
+        occurred_at: '2026-11-30T17:04:00Z',
+        data: {
+          id: 'adj_p2', transaction_id: ACCOUNT2_TXN, subscription_id: ACCOUNT2_SUB, customer_id: ACCOUNT2_CTM,
+          action: 'refund', status: 'approved', type: 'partial', currency_code: 'INR',
+          items: [{ id: 'ai_2', type: 'partial', amount: '78613' }],
+          totals: { total: '78613', currency_code: 'INR' },
+          updated_at: '2026-11-30T17:04:00Z',
+        },
+      }, 'evt_p2', '2026-11-30T17:04:00Z', { db, paddle });
+      assert.equal(db.state.purchases.get(ACCOUNT2_TXN).status, 'refunded');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'free');
+    });
+  });
+
+  test('Out-of-order adjustments: stale pending after approved ignored; approved full refund before transaction.completed blocks Pro', async () => {
+    await withAccount2CatalogEnv(async () => {
+      const db = createIntegrityDb({
+        authUsers: [ACCOUNT2_UID],
+        profiles: {
+          [ACCOUNT2_UID]: { id: ACCOUNT2_UID, display_id: 'VV-LK2E2BCV', email: 'shreyashgupta999@gmail.com', is_confirmed: true },
+        },
+      });
+      const paddle = account2PaddleMock();
+      const annualEnd = futureIso(365);
+
+      // Approved adjustment.updated arrives FIRST (before transaction.completed and before adjustment.created)
+      const approvedEv = account2ApprovedAdjustmentEvent();
+      await webhookHandler.processEvent(approvedEv, approvedEv.event_id, approvedEv.occurred_at, { db, paddle });
+
+      // Stale pending adjustment.created arrives late -> must NOT overwrite approved status
+      const createdEv = account2CreatedAdjustmentEvent();
+      await webhookHandler.processEvent(createdEv, createdEv.event_id, createdEv.occurred_at, { db, paddle });
+      assert.equal(db.state.adjustments.get(ACCOUNT2_ADJ).status, 'approved');
+
+      // Subscription & delayed transaction.completed arrive later -> purchase saved as refunded, entitlement revoked
+      await webhookHandler.processEvent({
+        event_id: 'evt_ooo_a2_sub',
+        event_type: 'subscription.activated',
+        occurred_at: '2026-11-30T16:50:34.710029Z',
+        data: {
+          id: ACCOUNT2_SUB,
+          customer_id: ACCOUNT2_CTM,
+          status: 'active',
+          custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+          items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+          current_billing_period: { starts_at: '2026-11-30T16:50:34.197523Z', ends_at: annualEnd },
+          updated_at: '2026-11-30T16:50:34.710Z',
+        },
+      }, 'evt_ooo_a2_sub', '2026-11-30T16:50:34.710029Z', { db, paddle });
+
+      await webhookHandler.processEvent({
+        event_id: 'evt_ooo_a2_txn',
+        event_type: 'transaction.completed',
+        occurred_at: '2026-11-30T16:50:35.518912Z',
+        data: {
+          id: ACCOUNT2_TXN,
+          customer_id: ACCOUNT2_CTM,
+          subscription_id: ACCOUNT2_SUB,
+          status: 'completed',
+          custom_data: { supabase_user_id: ACCOUNT2_UID, tier: 'annual' },
+          details: { totals: { total: '138613', currency_code: 'INR' } },
+          items: [{ price: { id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD, billing_cycle: { interval: 'year', frequency: 1 } } }],
+          updated_at: '2026-11-30T16:50:35.504Z',
+        },
+      }, 'evt_ooo_a2_txn', '2026-11-30T16:50:35.518912Z', { db, paddle });
+
+      assert.equal(db.state.purchases.get(ACCOUNT2_TXN).status, 'refunded');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'free');
+    });
+  });
+
+  test('/api/entitlements/sync reconciles Account 2 refunded state (even with subscription_id=null), blocks re-sync reactivation, and /checkout/success rejects refunded txn', async () => {
+    await withAccount2CatalogEnv(async () => {
+      const annualEnd = futureIso(365);
+      // Seed the EXACT pre-fix Account 2 database state observed in Sandbox!
+      const db = createIntegrityDb({
+        authUsers: [ACCOUNT2_UID, MANUAL_UID],
+        users: {
+          tok_a2: { id: ACCOUNT2_UID, email: 'shreyashgupta999@gmail.com', email_confirmed_at: '2026-11-30T00:00:00Z' },
+        },
+        profiles: {
+          [ACCOUNT2_UID]: { id: ACCOUNT2_UID, display_id: 'VV-LK2E2BCV', email: 'shreyashgupta999@gmail.com', is_confirmed: true },
+          [MANUAL_UID]: { id: MANUAL_UID, display_id: 'VV-BAR8NH6Y', email: 'valorantvoiceofficials@gmail.com', is_confirmed: true },
+        },
+        billing_customers: {
+          [ACCOUNT2_CTM]: { paddle_customer_id: ACCOUNT2_CTM, user_id: ACCOUNT2_UID, email: 'shreyashgupta999@gmail.com' },
+        },
+        subscriptions: {
+          [ACCOUNT2_SUB]: {
+            id: ACCOUNT2_SUB, user_id: ACCOUNT2_UID, customer_id: ACCOUNT2_CTM, status: 'active',
+            plan_tier: 'pro', billing_cycle: 'annual', price_id: ACCOUNT2_PRICE, product_id: ACCOUNT2_PROD,
+            current_period_start: '2026-11-30T16:50:34.197523Z', current_period_end: annualEnd,
+            cancel_at_period_end: false, canceled_at: null, scheduled_change: null,
+            last_event_occurred_at: '2026-11-30T16:50:34.710029Z', last_paddle_updated_at: '2026-11-30T16:50:34.710Z',
+          },
+        },
+        purchases: {
+          [ACCOUNT2_TXN]: {
+            id: ACCOUNT2_TXN, user_id: ACCOUNT2_UID, customer_id: ACCOUNT2_CTM, subscription_id: null,
+            amount_cents: 138613, currency: 'INR', status: 'completed',
+            product_id: ACCOUNT2_PROD, price_id: ACCOUNT2_PRICE, is_lifetime: false,
+            invoice_number: '152975-10004', receipt_url: null,
+            last_event_occurred_at: '2026-11-30T16:50:35.518912Z', last_paddle_updated_at: '2026-11-30T16:50:35.504Z',
+            created_at: '2026-11-30T16:50:36.538471Z', updated_at: '2026-11-30T17:10:07.644291Z',
+          },
+        },
+        adjustments: {
+          [ACCOUNT2_ADJ]: {
+            id: ACCOUNT2_ADJ, transaction_id: ACCOUNT2_TXN, purchase_id: ACCOUNT2_TXN,
+            subscription_id: ACCOUNT2_SUB, customer_id: ACCOUNT2_CTM, user_id: ACCOUNT2_UID,
+            action: 'refund', status: 'approved', adjustment_type: 'partial',
+            amount_cents: 138613, currency: 'INR',
+            raw_items: account2ApprovedAdjustmentEvent().data.items,
+            totals: account2ApprovedAdjustmentEvent().data.totals,
+            occurred_at: '2026-11-30T17:10:07.644291Z', paddle_updated_at: '2026-11-30T17:10:07.630398Z',
+          },
+        },
+        entitlements: {
+          ent_a2: {
+            id: 'ent_a2', user_id: ACCOUNT2_UID, tier: 'pro', source_type: 'subscription',
+            source_id: ACCOUNT2_SUB, status: 'active', is_lifetime: false,
+            valid_from: '2026-11-30T16:50:34.197523Z', valid_until: annualEnd,
+            last_verified_at: pastIso(0), created_at: pastIso(0), updated_at: pastIso(0),
+          },
+          ent_manual: {
+            id: 'ent_manual', user_id: MANUAL_UID, tier: 'pro', source_type: 'manual_grant',
+            source_id: 'manual_main_pro_grant', status: 'active', is_lifetime: false,
+            valid_from: pastIso(5), valid_until: futureIso(30),
+            last_verified_at: pastIso(1), created_at: pastIso(5), updated_at: pastIso(1),
+          },
+        },
+      });
+      const paddle = account2PaddleMock();
+
+      // 1. Sync Status reconciles live transaction + adjustment and revokes Pro despite subscription remaining 'active' in Paddle
+      const sync1 = await invokeHandler(
+        (req, resObj) => syncUserEntitlements(req, resObj, { db, paddle, bypassCooldown: true }),
+        { method: 'POST', headers: { authorization: 'Bearer tok_a2' }, body: {} }
+      );
+      assert.equal(sync1.status, 200);
+      assert.equal(sync1.body.tier, 'free');
+      assert.equal(sync1.body.account.latest_purchase.status, 'refunded');
+      assert.equal(db.state.purchases.get(ACCOUNT2_TXN).status, 'refunded');
+      assert.equal(db.state.adjustments.get(ACCOUNT2_ADJ).adjustment_type, 'full');
+      assert.equal(db.state.entitlements.get('ent_a2').status, 'revoked');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: ACCOUNT2_UID }))[0].tier, 'free');
+
+      // 2. Subsequent Sync Status cannot restore refunded Pro access
+      const sync2 = await invokeHandler(
+        (req, resObj) => syncUserEntitlements(req, resObj, { db, paddle, bypassCooldown: true }),
+        { method: 'POST', headers: { authorization: 'Bearer tok_a2' }, body: {} }
+      );
+      assert.equal(sync2.status, 200);
+      assert.equal(sync2.body.tier, 'free');
+      assert.equal(db.state.entitlements.get('ent_a2').status, 'revoked');
+
+      // 3. Visiting /checkout/success?_ptxn=txn_01m8pnr7gea9agw18yf20htm6r returns transaction_verification.status='refunded' and NEVER shows Pro Access Activated
+      const checkoutSync = await invokeHandler(
+        (req, resObj) => syncUserEntitlements(req, resObj, { db, paddle, bypassCooldown: true }),
+        { method: 'POST', headers: { authorization: 'Bearer tok_a2' }, body: { transaction_id: ACCOUNT2_TXN } }
+      );
+      assert.equal(checkoutSync.status, 200);
+      assert.equal(checkoutSync.body.tier, 'free');
+      assert.equal(checkoutSync.body.transaction_verification.status, 'refunded');
+
+      const successHtml = fs.readFileSync(path.join(ROOT, 'checkout', 'success.html'), 'utf8');
+      const scriptMatch = successHtml.match(/<script>([\s\S]*?)<\/script>/);
+      const els = {};
+      const mkEl = (id) => (els[id] = els[id] || { id, textContent: '', innerHTML: '', className: '', style: {}, onclick: null });
+      const sandbox = {
+        window: {
+          location: { search: `?txn=${ACCOUNT2_TXN}`, href: '' },
+          supabase: { createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 'tok' } } }) } }) },
+        },
+        document: { getElementById: (id) => mkEl(id) },
+        fetch: async (url) => url === '/api/config'
+          ? { ok: true, status: 200, json: async () => ({ supabaseUrl: 'https://x.supabase.co', supabaseAnonKey: 'anon' }) }
+          : { ok: true, status: 200, json: async () => checkoutSync.body },
+        URLSearchParams,
+        setTimeout: () => 0,
+        console: { error: () => {}, warn: () => {}, log: () => {} },
+      };
+      vm.runInNewContext(scriptMatch[1], sandbox);
+      await new Promise((r) => setTimeout(r, 15));
+      assert.notEqual(els['success-title'].textContent, 'Pro Access Activated!');
+      assert.equal(els['success-title'].textContent, 'Payment Requires Attention');
+      assert.match(els['sync-status'].textContent, /refunded/i);
+
+      // 4. Unrelated manual grant remains active
+      assert.equal(db.state.entitlements.get('ent_manual').status, 'active');
+      assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: MANUAL_UID }))[0].tier, 'pro');
+    });
   });
 });
