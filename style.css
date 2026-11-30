@@ -112,13 +112,16 @@ header.scrolled {
     border-radius: 4px;
 }
 
-.logo .site-name {
-    font-family: 'Outfit', sans-serif;
-    font-weight: 500;
-    font-size: 20px;
-    color: #fff;
-    text-transform: uppercase;
-    letter-spacing: 2px;
+.logo .site-name,
+.footer-logo span,
+.vv-auth-logo span {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: 22px;
+    background: linear-gradient(to right, #ff4655, #ff8c95);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
     white-space: nowrap;
 }
 
@@ -854,16 +857,6 @@ footer {
     color: var(--valorant-red);
 }
 
-.footer-logo span {
-    font-family: 'Orbitron', sans-serif;
-    font-weight: 700;
-    font-size: 22px;
-    background: linear-gradient(to right, #ff4655, #ff8c95);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-}
-
 .footer-col p {
     margin-bottom: 25px;
     color: rgba(255,255,255,0.5);
@@ -1582,12 +1575,7 @@ a.clickable-step:hover {
 }
 
 .vv-auth-logo span {
-    font-family: 'Outfit', sans-serif;
-    font-weight: 600;
-    font-size: 16px;
-    color: #fff;
-    letter-spacing: 2px;
-    text-transform: uppercase;
+    font-size: 18px;
 }
 
 .vv-auth-step h3 {
@@ -2597,8 +2585,7 @@ a.clickable-step:hover {
         height: 38px;
     }
     .logo .site-name {
-        font-size: 17px;
-        letter-spacing: 1.5px;
+        font-size: 18px;
     }
     .vv-auth-dialog {
         padding: 32px 24px;

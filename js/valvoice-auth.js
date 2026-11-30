@@ -170,7 +170,7 @@
           <button class="vv-auth-close" aria-label="Close">&times;</button>
           <div class="vv-auth-logo">
             <img src="/logo.png" alt="ValVoice" height="36">
-            <span>VALVOICE</span>
+            <span>ValVoice</span>
           </div>
           <div id="vv-auth-step-email" class="vv-auth-step">
             <h3>Sign In to ValVoice</h3>

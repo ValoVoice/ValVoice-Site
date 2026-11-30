@@ -5,9 +5,9 @@
  *   - og-preview.jpg exists, is an optimized sRGB 1200x630 JPEG, and matches og-image.jpg byte-for-byte
  *   - All 14 indexed HTML pages reference https://valvoice.app/og-preview.jpg for OG & Twitter images
  *     along with explicit width/height/type/alt metadata and no stale og-image.jpg references
- *   - All 7 favicon files exist with exact square dimensions, #0b101a opaque dark brand tile,
- *     and standard uncompressed 32-bit BMP DIB frames (16, 32, 48) inside favicon.ico
- *   - apple-touch-icon.png is 180x180 opaque RGB with #0b101a background
+ *   - All 7 favicon files exist with exact square dimensions, transparent RGBA background,
+ *     and standard uncompressed 32-bit BGRA BMP DIB frames (16, 32, 48) inside favicon.ico
+ *   - apple-touch-icon.png is 180x180 transparent RGBA
  *   - site.webmanifest and all 16 HTML pages preserve valid root-relative favicon references
  *   - logo.png, protected SEO structured data, robots.txt, sitemap.xml, and TOKEN_ISSUER remain intact
  */
@@ -193,7 +193,7 @@ describe('1. Final Promotional Thumbnail (og-preview.jpg & og-image.jpg)', () =>
   });
 });
 
-describe('2. Google Favicon Optimization (Dark Brand Tile #0b101a & BMP DIB ICO)', () => {
+describe('2. Favicon Transparency & BMP DIB ICO Consistency', () => {
   const pngExpectations = [
     { file: 'favicon.png', size: 96 },
     { file: 'favicon-48x48.png', size: 48 },
@@ -204,18 +204,18 @@ describe('2. Google Favicon Optimization (Dark Brand Tile #0b101a & BMP DIB ICO)
   ];
 
   for (const { file, size } of pngExpectations) {
-    test(`${file} exists with ${size}x${size} opaque RGB #0b101a dark tile background`, () => {
+    test(`${file} exists with ${size}x${size} transparent RGBA background`, () => {
       assert.ok(fs.existsSync(path.join(ROOT, file)), `${file} must exist`);
       const info = parsePngInfo(readBytes(file));
       assert.equal(info.width, size, `${file} width must be ${size}`);
       assert.equal(info.height, size, `${file} height must be ${size}`);
-      assert.equal(info.colorType, 2, `${file} must be opaque RGB (colorType=2, no alpha channel)`);
-      assert.deepEqual(info.cornerPixel, [0x0b, 0x10, 0x1a],
-        `${file} background corner must match #0b101a`);
+      assert.equal(info.colorType, 6, `${file} must be RGBA (colorType=6, with alpha channel)`);
+      assert.deepEqual(info.cornerPixel, [0, 0, 0, 0],
+        `${file} background corner must be fully transparent`);
     });
   }
 
-  test('favicon.ico contains valid uncompressed 32-bit BMP DIB frames for 16, 32, and 48px on #0b101a', () => {
+  test('favicon.ico contains valid uncompressed 32-bit BGRA BMP DIB frames for 16, 32, and 48px with transparent background', () => {
     assert.ok(fs.existsSync(path.join(ROOT, 'favicon.ico')), 'favicon.ico must exist');
     const ico = readBytes('favicon.ico');
 
@@ -261,13 +261,21 @@ describe('2. Google Favicon Optimization (Dark Brand Tile #0b101a & BMP DIB ICO)
       assert.equal(biBitCount, 32, `ICO frame ${i} DIB bitCount must be 32`);
       assert.equal(biCompression, 0, `ICO frame ${i} DIB compression must be BI_RGB (0)`);
 
-      // Bottom-left BGRA pixel at imgOffset + 40 must be opaque #0b101a
+      // Bottom-left BGRA pixel at imgOffset + 40 must be fully transparent
       const b = ico[imgOffset + 40];
       const g = ico[imgOffset + 41];
       const r = ico[imgOffset + 42];
       const a = ico[imgOffset + 43];
-      assert.deepEqual([r, g, b, a], [0x0b, 0x10, 0x1a, 0xff],
-        `ICO frame ${i} bottom-left corner must be opaque #0b101a`);
+      assert.deepEqual([r, g, b, a], [0, 0, 0, 0],
+        `ICO frame ${i} bottom-left corner must be transparent`);
+
+      // Verify frame contains opaque logo artwork in its interior
+      const pixelBase = imgOffset + 40;
+      let opaqueCount = 0;
+      for (let p = 0; p < w * h; p++) {
+        if (ico[pixelBase + p * 4 + 3] === 0xff) opaqueCount++;
+      }
+      assert.ok(opaqueCount > 0, `ICO frame ${i} must contain opaque artwork pixels`);
     }
 
     assert.deepEqual(seenSizes, expectedSizes, 'ICO must include 16, 32, and 48px frames');
