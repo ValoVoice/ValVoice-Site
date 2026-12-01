@@ -106,6 +106,7 @@ const ALL_MANAGED_ENV_KEYS = [
   'PADDLE_PRODUCT_LIFETIME',
   'PADDLE_SANDBOX_ALLOWED_PRODUCT_IDS',
   'PADDLE_LIVE_ALLOWED_PRODUCT_IDS',
+  'PADDLE_SANDBOX_CARD_ONLY_EMAILS',
 ];
 
 function applyEnv(overrides = {}) {
@@ -148,7 +149,12 @@ function buildPaddleSignature(rawBody, secret, ts = Math.floor(Date.now() / 1000
   return `ts=${ts};h1=${h1}`;
 }
 
-function runCheckoutModuleInBrowserVm({ configResponse, paddleLoaded = true, hasEnvironmentApi = true }) {
+function runCheckoutModuleInBrowserVm({
+  configResponse,
+  checkoutResponse = { transaction_id: 'txn_mock_123' },
+  paddleLoaded = true,
+  hasEnvironmentApi = true,
+}) {
   const checkoutPath = path.join(__dirname, '..', 'js', 'valvoice-checkout.js');
   const checkoutSrc = fs.readFileSync(checkoutPath, 'utf-8');
 
@@ -206,7 +212,7 @@ function runCheckoutModuleInBrowserVm({ configResponse, paddleLoaded = true, has
       return {
         ok: true,
         status: 200,
-        json: async () => ({ transaction_id: 'txn_mock_123' }),
+        json: async () => checkoutResponse,
       };
     },
     window: {
@@ -702,5 +708,91 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
       assert.equal(verified.claims.iss, 'https://valvoice.vercel.app');
       assert.equal(verified.claims.tier, 'pro');
     }
+  });
+
+  test('9. PADDLE_SANDBOX_CARD_ONLY_EMAILS validates cleanly in Sandbox and fails closed in Production', () => {
+    // Sandbox accepts valid normalized CSV list
+    applyEnv({
+      PADDLE_ENVIRONMENT: 'sandbox',
+      PADDLE_SANDBOX_CARD_ONLY_EMAILS: ' TestUser+Decline@Gmail.com , second@example.com ',
+    });
+    envLib._resetForTest();
+    assert.doesNotThrow(() => envLib.validateEnv());
+    assert.deepEqual(
+      [...envLib.getSandboxCardOnlyEmails()],
+      ['testuser+decline@gmail.com', 'second@example.com']
+    );
+
+    // Sandbox rejects malformed email entries
+    applyEnv({
+      PADDLE_ENVIRONMENT: 'sandbox',
+      PADDLE_SANDBOX_CARD_ONLY_EMAILS: 'not-an-email',
+    });
+    envLib._resetForTest();
+    assert.throws(() => envLib.validateEnv(), /PADDLE_SANDBOX_CARD_ONLY_EMAILS/);
+
+    // Production fails closed if PADDLE_SANDBOX_CARD_ONLY_EMAILS is configured
+    applyEnv({
+      ...FULL_LIVE_OVERRIDES,
+      PADDLE_SANDBOX_CARD_ONLY_EMAILS: 'testuser+decline@gmail.com',
+    });
+    envLib._resetForTest();
+    assert.throws(
+      () => envLib.validateEnv(),
+      /PADDLE_SANDBOX_CARD_ONLY_EMAILS.*production/i
+    );
+    assert.equal(envLib.getSandboxCardOnlyEmails().size, 0);
+
+    // Valid production config always returns empty card-only set
+    applyEnv(FULL_LIVE_OVERRIDES);
+    envLib._resetForTest();
+    assert.doesNotThrow(() => envLib.validateEnv());
+    assert.equal(envLib.getSandboxCardOnlyEmails().size, 0);
+  });
+
+  test('10. Frontend valvoice-checkout.js forwards server allowedPaymentMethods only when provided', async () => {
+    const clone = (v) => JSON.parse(JSON.stringify(v));
+
+    // Normal checkout without checkout_settings preserves default Paddle payment methods (including UPI)
+    const defaultVm = runCheckoutModuleInBrowserVm({
+      configResponse: { paddleEnvironment: 'sandbox', paddleClientToken: 'test_frontend_sbx_123' },
+      checkoutResponse: { transaction_id: 'txn_default_1', tier: 'lifetime' },
+    });
+    await defaultVm.checkout.init();
+    await defaultVm.checkout.startCheckout('lifetime');
+    const defaultOpen = defaultVm.getState().paddleCalls.find((c) => c.fn === 'Checkout.open');
+    assert.deepEqual(clone(defaultOpen.opts), { transactionId: 'txn_default_1' });
+    assert.equal('settings' in defaultOpen.opts, false);
+
+    // Server-provided card-only checkout_settings is forwarded safely to Paddle.Checkout.open
+    const cardOnlyVm = runCheckoutModuleInBrowserVm({
+      configResponse: { paddleEnvironment: 'sandbox', paddleClientToken: 'test_frontend_sbx_123' },
+      checkoutResponse: {
+        transaction_id: 'txn_card_only_1',
+        tier: 'lifetime',
+        checkout_settings: { allowedPaymentMethods: ['card'] },
+      },
+    });
+    await cardOnlyVm.checkout.init();
+    await cardOnlyVm.checkout.startCheckout('lifetime');
+    const cardOnlyOpen = cardOnlyVm.getState().paddleCalls.find((c) => c.fn === 'Checkout.open');
+    assert.deepEqual(clone(cardOnlyOpen.opts), {
+      transactionId: 'txn_card_only_1',
+      settings: { allowedPaymentMethods: ['card'] },
+    });
+
+    // Empty or malformed checkout_settings.allowedPaymentMethods is ignored cleanly
+    const malformedVm = runCheckoutModuleInBrowserVm({
+      configResponse: { paddleEnvironment: 'sandbox', paddleClientToken: 'test_frontend_sbx_123' },
+      checkoutResponse: {
+        transaction_id: 'txn_malformed_1',
+        tier: 'lifetime',
+        checkout_settings: { allowedPaymentMethods: ['', 123] },
+      },
+    });
+    await malformedVm.checkout.init();
+    await malformedVm.checkout.startCheckout('lifetime');
+    const malformedOpen = malformedVm.getState().paddleCalls.find((c) => c.fn === 'Checkout.open');
+    assert.deepEqual(clone(malformedOpen.opts), { transactionId: 'txn_malformed_1' });
   });
 });

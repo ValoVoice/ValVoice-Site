@@ -15,11 +15,46 @@
 
 'use strict';
 
-const { validateEnv } = require('../../lib/env');
+const { validateEnv, getPaddleEnvironment, getSandboxCardOnlyEmails } = require('../../lib/env');
 const defaultDb = require('../../lib/supabase');
 const defaultPaddle = require('../../lib/paddle');
 const { checkCustomerOwnership } = require('../../lib/entitlements');
 const { json, handleMethodAndCors, extractBearerToken, readRawBody, withErrorHandling } = require('../../lib/http');
+
+/**
+ * Resolves server-controlled Paddle.js checkout settings for a verified user.
+ * Restricted strictly to confirmed allowlisted emails in Paddle Sandbox so
+ * normal customers and production checkouts are never altered.
+ *
+ * @param {object} user
+ * @returns {object|null}
+ */
+function resolveSandboxCheckoutSettings(user) {
+  if (getPaddleEnvironment() !== 'sandbox') {
+    return null;
+  }
+  const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+  const isConfirmed = Boolean(user?.email_confirmed_at || user?.confirmed_at);
+  if (!email || !isConfirmed) {
+    return null;
+  }
+  const allowlist = getSandboxCardOnlyEmails();
+  if (!allowlist.has(email)) {
+    return null;
+  }
+  return { allowedPaymentMethods: ['card'] };
+}
+
+function attachCheckoutSettings(payload, user) {
+  const checkoutSettings = resolveSandboxCheckoutSettings(user);
+  if (!checkoutSettings) {
+    return payload;
+  }
+  return {
+    ...payload,
+    checkout_settings: checkoutSettings,
+  };
+}
 
 validateEnv();
 
@@ -278,12 +313,12 @@ async function createCheckout(req, res, deps = {}) {
       }
 
       if (reusable) {
-        return json(res, 200, {
+        return json(res, 200, attachCheckoutSettings({
           checkout_url: claim.checkout_url,
           transaction_id: claim.paddle_transaction_id,
           tier,
           reused: true,
-        });
+        }, user));
       }
 
       // Mark canceled/stale transaction superseded and re-claim
@@ -354,11 +389,11 @@ async function createCheckout(req, res, deps = {}) {
 
     console.log(`[Checkout] Created transaction ${transactionId} for user ${user.id} tier=${tier}`);
 
-    return json(res, 200, {
+    return json(res, 200, attachCheckoutSettings({
       checkout_url: checkoutUrl,
       transaction_id: transactionId,
       tier,
-    });
+    }, user));
   } catch (err) {
     if (useSessionRpc && sessionId) {
       await db.rpc('complete_checkout_session', {

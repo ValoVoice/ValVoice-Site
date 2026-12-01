@@ -2023,6 +2023,131 @@ describe('Phase 2 Integrity 6 — Checkout Security, Customer ID & Concurrency L
     assert.equal(blockedLife.status, 409);
     assert.equal(blockedLife.body.code, 'ALREADY_LIFETIME');
   });
+
+  test('Sandbox card-only allowlist applies strictly to confirmed allowlisted Sandbox emails and ignores client overrides', async () => {
+    const envLib = require('../lib/env');
+    const savedEnv = { ...process.env };
+
+    const ALLOW_UID = '66666666-6666-4666-8666-666666666601';
+    const OTHER_UID = '66666666-6666-4666-8666-666666666602';
+    const UNCONF_UID = '66666666-6666-4666-8666-666666666603';
+
+    const allowUser = { id: ALLOW_UID, email: 'test+CardOnly@gmail.com', email_confirmed_at: '2026-11-01T00:00:00Z' };
+    const otherUser = { id: OTHER_UID, email: 'normal-customer@gmail.com', email_confirmed_at: '2026-11-01T00:00:00Z' };
+    const unconfUser = { id: UNCONF_UID, email: 'test+cardonly@gmail.com', email_confirmed_at: null, confirmed_at: null };
+
+    try {
+      process.env.PADDLE_ENVIRONMENT = 'sandbox';
+      process.env.PADDLE_SANDBOX_CARD_ONLY_EMAILS = ' TEST+cardonly@GMAIL.com , spare@example.com ';
+      envLib._resetForTest();
+
+      let txnSeq = 0;
+      const db = createIntegrityDb({
+        users: {
+          tok_allow: allowUser,
+          tok_other: otherUser,
+          tok_unconf: unconfUser,
+        },
+      });
+      const paddle = mockPaddleApi({
+        createCustomer: async ({ email }) => ({ id: `ctm_${email.replace(/[^a-z0-9]/gi, '_')}` }),
+        createCheckoutTransaction: async () => {
+          txnSeq += 1;
+          return {
+            checkoutUrl: `https://sandbox-buy.paddle.com/chk_${txnSeq}`,
+            transactionId: `txn_card_${txnSeq}`,
+            customerId: 'ctm_test',
+          };
+        },
+        getTransaction: async (txnId) => ({ id: txnId, status: 'ready' }),
+      });
+
+      // 1. Allowlisted confirmed Sandbox user gets card-only checkout_settings on fresh creation
+      const allowRes = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok_allow' },
+        body: { tier: 'lifetime' },
+      });
+      assert.equal(allowRes.status, 200);
+      assert.deepEqual(allowRes.body.checkout_settings, { allowedPaymentMethods: ['card'] });
+
+      // 2. Allowlisted confirmed Sandbox user also preserves checkout_settings on reuse_ready
+      const allowReuseRes = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok_allow' },
+        body: { tier: 'lifetime' },
+      });
+      assert.equal(allowReuseRes.status, 200);
+      assert.equal(allowReuseRes.body.reused, true);
+      assert.deepEqual(allowReuseRes.body.checkout_settings, { allowedPaymentMethods: ['card'] });
+
+      // 3. Normal Sandbox user never receives checkout_settings even when sending malicious body flags
+      const otherRes = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok_other' },
+        body: {
+          tier: 'lifetime',
+          card_only: true,
+          allowedPaymentMethods: ['card'],
+          checkout_settings: { allowedPaymentMethods: ['card'] },
+        },
+      });
+      assert.equal(otherRes.status, 200);
+      assert.equal('checkout_settings' in otherRes.body, false);
+
+      // 4. Unconfirmed user with matching email does not receive card-only settings
+      const unconfRes = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok_unconf' },
+        body: { tier: 'lifetime' },
+      });
+      assert.equal(unconfRes.status, 200);
+      assert.equal('checkout_settings' in unconfRes.body, false);
+
+      // 5. Production rejects PADDLE_SANDBOX_CARD_ONLY_EMAILS and never emits checkout_settings when clean
+      delete process.env.PADDLE_WEBHOOK_SECRET_KEY;
+      delete process.env.PADDLE_PRICE_MONTHLY;
+      delete process.env.PADDLE_PRICE_ANNUAL;
+      delete process.env.PADDLE_PRICE_LIFETIME;
+      delete process.env.PADDLE_ALLOWED_PRODUCT_IDS;
+      process.env.PADDLE_ENVIRONMENT = 'production';
+      process.env.PADDLE_API_KEY = 'pdl_live_synthetic_api_key_do_not_expose';
+      process.env.PADDLE_CLIENT_TOKEN = 'live_synthetic_client_token';
+      process.env.PADDLE_LIVE_WEBHOOK_SECRET_KEY = 'pdl_ntfset_synthetic_live_secret_000000000001';
+      process.env.PADDLE_LIVE_PRICE_MONTHLY = 'pri_01synthetic_live_monthly';
+      process.env.PADDLE_LIVE_PRICE_ANNUAL = 'pri_01synthetic_live_annual';
+      process.env.PADDLE_LIVE_PRICE_LIFETIME = 'pri_01synthetic_live_lifetime';
+      process.env.PADDLE_LIVE_ALLOWED_PRODUCT_IDS = 'pro_01synthetic_live_pro';
+      envLib._resetForTest();
+
+      assert.throws(() => envLib.validateEnv(), /PADDLE_SANDBOX_CARD_ONLY_EMAILS.*production/i);
+      envLib._resetForTest();
+      await assert.rejects(
+        () => invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+          method: 'POST',
+          headers: { authorization: 'Bearer tok_allow' },
+          body: { tier: 'lifetime' },
+        }),
+        /PADDLE_SANDBOX_CARD_ONLY_EMAILS.*production/i
+      );
+
+      delete process.env.PADDLE_SANDBOX_CARD_ONLY_EMAILS;
+      envLib._resetForTest();
+      const liveClean = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok_other' },
+        body: { tier: 'lifetime' },
+      });
+      assert.equal(liveClean.status, 200);
+      assert.equal('checkout_settings' in liveClean.body, false);
+    } finally {
+      for (const key of Object.keys(process.env)) {
+        if (!(key in savedEnv)) delete process.env[key];
+      }
+      Object.assign(process.env, savedEnv);
+      envLib._resetForTest();
+    }
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

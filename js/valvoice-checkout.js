@@ -158,9 +158,20 @@
       _activeTransactionId = data.transaction_id || null;
 
       if (_paddleInitialized && data.transaction_id) {
-        Paddle.Checkout.open({
+        const openOpts = {
           transactionId: data.transaction_id,
-        });
+        };
+        const rawMethods = data.checkout_settings && data.checkout_settings.allowedPaymentMethods;
+        if (Array.isArray(rawMethods)) {
+          const allowedMethods = rawMethods
+            .filter((method) => typeof method === 'string')
+            .map((method) => method.trim())
+            .filter(Boolean);
+          if (allowedMethods.length > 0 && allowedMethods.length === rawMethods.length) {
+            openOpts.settings = { allowedPaymentMethods: allowedMethods };
+          }
+        }
+        Paddle.Checkout.open(openOpts);
       } else if (data.checkout_url) {
         window.location.href = data.checkout_url;
       } else {
