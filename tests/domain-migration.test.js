@@ -483,6 +483,7 @@ describe('14. Public URL & Metadata Consistency Regressions', () => {
     'docs/vb-cable-setup.html',
     'docs/valorant-audio-settings.html',
     'docs/troubleshooting.html',
+    'guides/how-to-communicate-in-valorant-without-a-mic.html',
   ];
 
   const htmlWithFooterAndDiscord = [...indexedHtmlPages, 'account.html'];
@@ -496,6 +497,7 @@ describe('14. Public URL & Metadata Consistency Regressions', () => {
       assert.ok(match, `${file} must have a canonical tag`);
       return match[1];
     });
+    assert.equal(locs.length, new Set(locs).size, 'sitemap.xml URLs must be unique');
     assert.deepEqual(new Set(locs), new Set(canonicals));
     assert.equal(locs.length, canonicals.length);
   });

@@ -351,14 +351,35 @@ describe('Homepage Video SEO & Structured Data Correction', () => {
     assert.ok(indexHtml.includes('<meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">'));
   });
 
-  test('sitemap.xml removes video sitemap entry and namespace while retaining all 14 page URLs', () => {
+  test('sitemap.xml removes video sitemap entry and namespace while retaining all baseline page URLs', () => {
     assert.ok(!sitemapXml.includes('xmlns:video'), 'sitemap.xml must remove video namespace');
     assert.ok(!sitemapXml.includes('<video:video>'), 'sitemap.xml must remove <video:video>');
     assert.ok(!sitemapXml.includes('backgroundvideo.mp4'), 'sitemap.xml must not advertise decorative MP4');
 
+    const baselineUrls = [
+      'https://valvoice.app/',
+      'https://valvoice.app/pricing.html',
+      'https://valvoice.app/download.html',
+      'https://valvoice.app/about.html',
+      'https://valvoice.app/faq.html',
+      'https://valvoice.app/privacy.html',
+      'https://valvoice.app/terms.html',
+      'https://valvoice.app/refund-policy.html',
+      'https://valvoice.app/cookie-policy.html',
+      'https://valvoice.app/docs/',
+      'https://valvoice.app/docs/installation.html',
+      'https://valvoice.app/docs/vb-cable-setup.html',
+      'https://valvoice.app/docs/valorant-audio-settings.html',
+      'https://valvoice.app/docs/troubleshooting.html',
+    ];
+
     const locs = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 14, 'sitemap.xml must retain all 14 page URLs');
+    assert.ok(locs.length >= baselineUrls.length, 'sitemap.xml must retain at least all 14 baseline URLs');
+    assert.equal(locs.length, new Set(locs).size, 'sitemap.xml URLs must be unique');
     assert.equal(locs[0], 'https://valvoice.app/');
+    for (const url of baselineUrls) {
+      assert.ok(locs.includes(url), `sitemap.xml must retain baseline URL ${url}`);
+    }
   });
 
   test('robots.txt does not block backgroundvideo.mp4 and TOKEN_ISSUER remains unchanged', () => {

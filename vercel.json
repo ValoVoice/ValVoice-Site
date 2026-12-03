@@ -25,6 +25,7 @@
     { "source": "/docs/valorant-audio-settings", "destination": "/docs/valorant-audio-settings.html" },
     { "source": "/docs/vb-cable-setup", "destination": "/docs/vb-cable-setup.html" },
     { "source": "/checkout/success", "destination": "/checkout/success.html" },
-    { "source": "/account", "destination": "/account.html" }
+    { "source": "/account", "destination": "/account.html" },
+    { "source": "/guides/how-to-communicate-in-valorant-without-a-mic", "destination": "/guides/how-to-communicate-in-valorant-without-a-mic.html" }
   ]
 }

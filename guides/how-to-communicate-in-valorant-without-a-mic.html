@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>How to Communicate in Valorant Without a Mic (2026 Guide) | ValVoice</title>
+    <meta name="description" content="Practical ways to give clear callouts in Valorant without a microphone using pings, radio commands, fast text chat habits, and local text-to-speech routing.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/how-to-communicate-in-valorant-without-a-mic">
+    <meta property="og:title" content="How to Communicate in Valorant Without a Mic">
+    <meta property="og:description" content="Practical ways to give clear callouts in Valorant without a microphone using pings, radio commands, fast text chat habits, and local text-to-speech routing.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/how-to-communicate-in-valorant-without-a-mic">
+    <meta property="twitter:title" content="How to Communicate in Valorant Without a Mic">
+    <meta property="twitter:description" content="Practical ways to give clear callouts in Valorant without a microphone using pings, radio commands, fast text chat habits, and local text-to-speech routing.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/how-to-communicate-in-valorant-without-a-mic">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "How to Communicate in Valorant Without a Mic",
+          "description": "Practical ways to give clear callouts in Valorant without a microphone using pings, radio commands, fast text chat habits, and local text-to-speech routing.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/how-to-communicate-in-valorant-without-a-mic"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "How to Communicate in Valorant Without a Mic",
+              "item": "https://valvoice.app/guides/how-to-communicate-in-valorant-without-a-mic"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        .guide-shell {
+            padding: 120px 0 56px;
+            background: var(--valorant-darker);
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.65);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .guide-hero {
+            max-width: 78ch;
+            margin-bottom: 40px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guide-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .guide-lead {
+            font-size: 1.125rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(220px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .guide-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.03rem;
+            line-height: 1.75;
+        }
+
+        .guide-article section {
+            padding: 0;
+        }
+
+        .guide-article h2 {
+            font-size: clamp(1.45rem, 2.5vw, 1.85rem);
+            line-height: 1.25;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .guide-article h3 {
+            font-size: 1.2rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+        }
+
+        .guide-article p {
+            margin-bottom: 16px;
+        }
+
+        .guide-article ul,
+        .guide-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .guide-article ul {
+            list-style: disc;
+        }
+
+        .guide-article ol {
+            list-style: decimal;
+        }
+
+        .guide-article li {
+            margin-bottom: 10px;
+        }
+
+        .guide-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guide-article a:hover {
+            color: #ffffff;
+        }
+
+        .guide-article a:focus-visible,
+        .guide-breadcrumb a:focus-visible,
+        .guide-toc a:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .guide-article kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            vertical-align: baseline;
+        }
+
+        .guide-note {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 70, 85, 0.24);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .guide-note-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .guide-note-icon {
+            color: #ff7a85;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .guide-note-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+        }
+
+        .guide-note p {
+            font-size: 0.97rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-note p:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-resources {
+            margin-top: 28px;
+        }
+
+        .guide-resources h3 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 0.88rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: rgba(248, 249, 250, 0.72);
+        }
+
+        .guide-resources-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .guide-resource-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 12px 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.94rem;
+            color: #f8f9fa !important;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .guide-resource-link:hover {
+            border-color: rgba(255, 70, 85, 0.45);
+            background: rgba(255, 70, 85, 0.08);
+            color: #ffffff !important;
+        }
+
+        .guide-resource-link:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+        }
+
+        .guide-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.85);
+        }
+
+        .guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+        }
+
+        .guide-table th,
+        .guide-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .guide-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .guide-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .guide-table code {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 0.9em;
+            white-space: nowrap;
+            color: #ffd6da;
+            background: rgba(255, 70, 85, 0.12);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .guide-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .guide-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .guide-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guide-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.72);
+            transition: color 0.2s ease;
+        }
+
+        .guide-toc a:hover,
+        .guide-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        .guide-next-box {
+            margin-top: 32px;
+            padding: 28px 30px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .guide-next-box h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.45rem;
+            color: #ffffff;
+        }
+
+        .guide-next-box p {
+            margin-bottom: 0;
+            max-width: 60ch;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-next-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 22px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 28px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            text-decoration: none !important;
+            color: #ffffff !important;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 15px, 15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        @media (max-width: 960px) {
+            .guide-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .guide-toc {
+                position: static;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .guide-resources-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guide-shell {
+                padding: 104px 0 44px;
+            }
+
+            .guide-note {
+                padding: 18px;
+            }
+
+            .guide-next-box {
+                padding: 22px 20px;
+            }
+
+            .guide-next-actions {
+                flex-direction: column;
+            }
+
+            .guide-next-actions .btn-chamfer-primary,
+            .guide-next-actions .btn-chamfer-secondary {
+                width: 100%;
+                text-align: center;
+            }
+
+            .guide-table th,
+            .guide-table td {
+                padding: 10px 12px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span>Guides</span>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">How to Communicate in Valorant Without a Mic</span>
+            </nav>
+
+            <div class="guide-hero">
+                <h1>How to Communicate in Valorant Without a Mic</h1>
+                <p class="guide-lead">You can give accurate, timely callouts in Valorant without speaking into a microphone. Combining in-game pings, agent radio commands, short text abbreviations, and optional local text-to-voice tools keeps your team coordinated in any queue.</p>
+            </div>
+
+            <div class="guide-layout">
+                <article class="guide-article">
+                    <section id="pings">
+                        <h2>Use Valorant's Ping System and Ping Wheel</h2>
+                        <p>Pings are the fastest non-verbal tool in Valorant because they place an exact visual marker and play a subtle audio cue for your whole team without forcing anyone to read chat.</p>
+
+                        <h3>Tap pings and tactical map pings</h3>
+                        <ul>
+                            <li><strong>Direct line-of-sight ping:</strong> Press <kbd>Z</kbd> (default) while aiming at a doorway, spike drop, or angle to mark it directly in 3D space.</li>
+                            <li><strong>Map pings:</strong> Hold <kbd>M</kbd> or <kbd>Caps Lock</kbd> to open the tactical map, then left-click any site or choke point to ping it from anywhere on the map.</li>
+                            <li><strong>Enemy spotted ping:</strong> Aiming near a visible enemy and pressing <kbd>Z</kbd> triggers a red danger marker so teammates know the exact angle.</li>
+                        </ul>
+
+                        <h3>The ping wheel for quick intent</h3>
+                        <p>Hold <kbd>Z</kbd> (or your assigned Ping Wheel key in <strong>Settings &gt; Controls &gt; Communication</strong>) to open the radial ping wheel, then drag toward options such as <strong>On My Way</strong>, <strong>Caution</strong>, <strong>Need Support</strong>, or <strong>Watching Here</strong>. You can also scroll your mouse wheel while the wheel is open to switch between ping categories, or review <a href="https://support.riotgames.com/en-us/valorant/gameplay/ping-system" target="_blank" rel="noopener noreferrer">Riot's official Ping System documentation</a> for full customization details.</p>
+                    </section>
+
+                    <section id="radio-commands">
+                        <h2>Trigger Agent Radio Commands</h2>
+                        <p>Unlike silent text messages, radio commands play a voiced line from your selected agent while printing a short notice in chat. Teammates hear the callout through game audio even if they are focused on a duel. Valorant separates these into two distinct interfaces:</p>
+                        <ul>
+                            <li><strong>Radio Commands Menu (<kbd>.</kbd> period):</strong> Opens a numbered text-list overlay where you press number keys to navigate categories (<em>Combat</em>, <em>Strategy</em>, and <em>Social</em>) and trigger specific lines such as <em>Going A</em>, <em>Going B</em>, <em>Let's Rotate</em>, <em>Fall Back</em>, or <em>Need Healing</em>.</li>
+                            <li><strong>Radio Command Wheel (<kbd>,</kbd> comma):</strong> Opens a radial wheel centered on your screen so you can flick your mouse toward a direction and scroll to cycle between command categories without using number keys.</li>
+                            <li><strong>Custom bindings:</strong> Rebind individual high-frequency lines like <em>Need Healing</em> or <em>Fall Back</em> in <strong>Settings &gt; Controls &gt; Communication</strong> if you want one-key access during a round.</li>
+                        </ul>
+                    </section>
+
+                    <section id="text-chat">
+                        <h2>Use Fast, Readable Text Chat Habits</h2>
+                        <p>Valorant gives you three text channels: press <kbd>Enter</kbd> for <strong>Team Chat</strong>, <kbd>Shift</kbd> + <kbd>Enter</kbd> for <strong>All Chat</strong>, and type <code>/party</code> (or <code>/p</code>) for <strong>Party Chat</strong>. Keep tactical info strictly in Team or Party chat.</p>
+
+                        <h3>When to type (and when not to)</h3>
+                        <p>Never stop moving mid-round to type a full sentence. Share info during the <strong>buy phase</strong>, while holding a completely safe off-angle, or <strong>immediately after you are eliminated</strong> so your teammates get damage and position numbers while they can still act on them.</p>
+
+                        <h3>Short callout formats that teammates actually read</h3>
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Situation</th>
+                                        <th>Short text callout</th>
+                                        <th>Why it works</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Enemy tagged after a duel</td>
+                                        <td><code>jett -120 a main</code></td>
+                                        <td>Names the agent, exact damage, and spot in four tokens.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Multiple enemies rushing</td>
+                                        <td><code>3 b main</code></td>
+                                        <td>Gives immediate rotation weight without extra words.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Utility spent</td>
+                                        <td><code>sage no wall / heal</code></td>
+                                        <td>Helps your duelists decide whether to hit the site.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Spike location spotted</td>
+                                        <td><code>spike down mid</code></td>
+                                        <td>Prompts fast map control around the dropped spike.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="limitations">
+                        <h2>Understand the Limitations of Playing Without Voice</h2>
+                        <p>Pings and text chat cover most macro decisions, but they have real blind spots during fast rounds:</p>
+                        <ul>
+                            <li><strong>Split-second refrags:</strong> Teammates holding an angle rarely look at the bottom-left chat box while clearing corners.</li>
+                            <li><strong>Complex mid-round fakes:</strong> Explaining a multi-step split or fake rotation in text takes too long once barriers drop.</li>
+                            <li><strong>Muted or tunnel-visioned teammates:</strong> Some players miss subtle ping audio when utility is exploding on site.</li>
+                        </ul>
+                        <p>To compensate, keep <strong>Team Voice Chat output enabled</strong> in Valorant's audio settings so you can still hear your teammates' spoken callouts without transmitting through a microphone, watch the minimap between peeks, and play agents whose utility naturally anchors or supports the team.</p>
+                    </section>
+
+                    <section id="team-coordination">
+                        <h2>Practical Ways to Coordinate With Your Team</h2>
+                        <ul>
+                            <li><strong>Call your buy-phase plan early:</strong> Type a quick <code>fake a -> b</code> or <code>save</code> during pre-round before anyone commits utility.</li>
+                            <li><strong>Play off teammate movement:</strong> If two teammates push a site without saying anything, follow to trade them out rather than forcing a solo lurk every round.</li>
+                            <li><strong>Use economy pings:</strong> Request weapons or signal that you are saving directly from the buy menu so teammates do not have to guess your credits.</li>
+                            <li><strong>Mute toxicity immediately:</strong> If a teammate complains about you not having a mic, mute their voice and text chat instead of arguing in chat.</li>
+                        </ul>
+                    </section>
+
+                    <section id="text-to-speech">
+                        <h2>Turning Typed Chat Into Spoken Voice With Text-to-Speech</h2>
+                        <p>If your biggest frustration is that teammates miss typed callouts during gunfights, a local text-to-speech workflow can bridge text chat into team voice chat.</p>
+                        <p>Valorant does not include a built-in text-to-speech feature for reading your chat aloud. <a href="/">ValVoice</a> is a Windows desktop application built for players who prefer typing or cannot use a microphone: it captures your on-screen Valorant chat using <strong>Windows Graphics Capture</strong> and <strong>Windows OCR</strong>, converts the message to speech locally using <strong>Kyutai Pocket TTS</strong> (with 29 Valorant agent voices) or <strong>Windows SAPI</strong> voices, and routes the audio through <strong>VB-CABLE</strong> with automatic Push-to-Talk synchronization.</p>
+
+                        <div class="guide-note">
+                            <div class="guide-note-header">
+                                <i class="fas fa-shield-alt guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">Technical boundary to know</div>
+                            </div>
+                            <p>ValVoice reads screen pixels through standard Windows capture APIs and does not inject code into Valorant, modify game files, or read game memory. Even so, no third-party tool can guarantee how Riot Games or Vanguard treats external software over time, so always evaluate third-party utilities for yourself.</p>
+                        </div>
+
+                        <div class="guide-resources">
+                            <h3>SETUP GUIDES</h3>
+                            <div class="guide-resources-grid">
+                                <a href="/docs/installation.html" class="guide-resource-link">Installation Guide</a>
+                                <a href="/docs/vb-cable-setup.html" class="guide-resource-link">VB-CABLE Setup</a>
+                                <a href="/docs/valorant-audio-settings.html" class="guide-resource-link">Valorant Audio Settings</a>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="guide-next-box">
+                        <h2>Want your text callouts to be heard?</h2>
+                        <p>ValVoice converts on-screen Valorant text chat into spoken audio on Windows, helping teammates hear typed callouts through team voice chat.</p>
+                        <div class="guide-next-actions">
+                            <a href="/download" class="btn-chamfer-primary">DOWNLOAD VALVOICE</a>
+                            <a href="/docs/installation.html" class="btn-chamfer-secondary">VIEW INSTALLATION GUIDE</a>
+                        </div>
+                    </div>
+                </article>
+
+                <aside class="guide-toc" aria-label="On this page">
+                    <div class="guide-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#pings">Ping system and ping wheel</a></li>
+                        <li><a href="#radio-commands">Agent radio commands</a></li>
+                        <li><a href="#text-chat">Fast text chat habits</a></li>
+                        <li><a href="#limitations">Limitations without voice</a></li>
+                        <li><a href="#team-coordination">Coordinating with teammates</a></li>
+                        <li><a href="#text-to-speech">Text-to-speech voice routing</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>
