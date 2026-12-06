@@ -3131,3 +3131,737 @@ describe('Phase 8.2.1 — Item-Level & Cumulative Refund Integrity Regression Su
     });
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 8.4 Lite — Billing Lifecycle, Ordering, Revocation & Checkout Session Regression Tests
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 8.4 Lite — Billing Lifecycle, Ordering, Revocation & Checkout Session Regression Tests', () => {
+  const UID = '88888888-8888-4888-8888-888888888888';
+  const USER = { id: UID, email: 'lite84@valvoice.app', email_confirmed_at: '2026-10-01T00:00:00Z' };
+
+  test('1. Delayed subscription webhook cannot undo newer cancellation or synchronization state', async () => {
+    const db = createIntegrityDb({
+      authUsers: [UID],
+      users: { tok_lite: USER },
+      profiles: { [UID]: { id: UID, display_id: 'VV-LITE01', email: USER.email, is_confirmed: true } },
+    });
+    const periodEnd = futureIso(25);
+    const paddle = mockPaddleApi();
+
+    // T1: Initial subscription.activated webhook
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_sub_act',
+      event_type: 'subscription.activated',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: subPayload('sub_l84_1', UID, {
+        current_billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: periodEnd },
+        updated_at: '2026-11-01T00:00:00Z',
+      }),
+    }, 'evt_l84_sub_act', '2026-11-01T00:00:00Z', { db, paddle });
+
+    // T3: Sync / API cancellation advances subscription with occurredAt: null and last_paddle_updated_at = T3
+    await syncUserEntitlements(
+      { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: {} },
+      { statusCode: 200, setHeader() {}, end() {} },
+      {
+        db,
+        bypassCooldown: true,
+        paddle: mockPaddleApi({
+          getSubscription: async () => subPayload('sub_l84_1', UID, {
+            status: 'active',
+            scheduled_change: { action: 'cancel', effective_at: periodEnd },
+            current_billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: periodEnd },
+            updated_at: '2026-11-05T12:00:00Z',
+          }),
+          listSubscriptionsByCustomer: async () => [subPayload('sub_l84_1', UID, {
+            status: 'active',
+            scheduled_change: { action: 'cancel', effective_at: periodEnd },
+            current_billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: periodEnd },
+            updated_at: '2026-11-05T12:00:00Z',
+          })],
+        }),
+      }
+    );
+    assert.equal(db.state.subscriptions.get('sub_l84_1').cancel_at_period_end, true);
+
+    // T2 (T1 < T2 < T3): Delayed subscription.updated without scheduled_change must be ignored!
+    const delayedSchedRes = await webhookHandler.processEvent({
+      event_id: 'evt_l84_delayed_upd',
+      event_type: 'subscription.updated',
+      occurred_at: '2026-11-03T00:00:00Z',
+      data: subPayload('sub_l84_1', UID, {
+        status: 'active',
+        scheduled_change: null,
+        current_billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: periodEnd },
+        updated_at: '2026-11-03T00:00:00Z',
+      }),
+    }, 'evt_l84_delayed_upd', '2026-11-03T00:00:00Z', { db, paddle });
+
+    assert.equal(delayedSchedRes.status, 'ignored');
+    assert.equal(delayedSchedRes.diagnostic, 'stale_paddle_updated_ignored');
+    assert.equal(db.state.subscriptions.get('sub_l84_1').cancel_at_period_end, true);
+
+    // T4: Sync advances subscription to terminal 'canceled' (occurredAt: null)
+    await syncUserEntitlements(
+      { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: {} },
+      { statusCode: 200, setHeader() {}, end() {} },
+      {
+        db,
+        bypassCooldown: true,
+        paddle: mockPaddleApi({
+          getSubscription: async () => subPayload('sub_l84_1', UID, {
+            status: 'canceled',
+            current_billing_period: null,
+            canceled_at: '2026-11-06T00:00:00Z',
+            updated_at: '2026-11-06T00:00:00Z',
+          }),
+          listSubscriptionsByCustomer: async () => [subPayload('sub_l84_1', UID, {
+            status: 'canceled',
+            current_billing_period: null,
+            canceled_at: '2026-11-06T00:00:00Z',
+            updated_at: '2026-11-06T00:00:00Z',
+          })],
+        }),
+      }
+    );
+    assert.equal(db.state.subscriptions.get('sub_l84_1').status, 'canceled');
+
+    // Delayed non-canceled webhook (even with newer occurred_at) must NEVER reactivate canceled subscription
+    const reactivateRes = await webhookHandler.processEvent({
+      event_id: 'evt_l84_reactivate_canceled',
+      event_type: 'subscription.updated',
+      occurred_at: '2026-11-07T00:00:00Z',
+      data: subPayload('sub_l84_1', UID, {
+        status: 'active',
+        current_billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: periodEnd },
+        updated_at: '2026-11-07T00:00:00Z',
+      }),
+    }, 'evt_l84_reactivate_canceled', '2026-11-07T00:00:00Z', { db, paddle });
+
+    assert.equal(reactivateRes.status, 'ignored');
+    assert.equal(reactivateRes.diagnostic, 'stale_terminal_ignored');
+    assert.equal(db.state.subscriptions.get('sub_l84_1').status, 'canceled');
+    assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: UID }))[0].tier, 'free');
+  });
+
+  test('2 & 3. Older invoice adjustment/refund never revokes newer paid period even after last_event_occurred_at advances; current-period full refund revokes', async () => {
+    const db = createIntegrityDb({
+      authUsers: [UID],
+      profiles: { [UID]: { id: UID, display_id: 'VV-LITE02', email: USER.email, is_confirmed: true } },
+    });
+    const novEnd = futureIso(25);
+    const txnFixtures = {
+      txn_oct_old: txnPayload('txn_oct_old', UID, {
+        subscription_id: 'sub_l84_period',
+        billed_at: '2026-10-01T00:01:00Z',
+        created_at: '2026-10-01T00:00:50Z',
+        billing_period: { starts_at: '2026-10-01T00:00:00Z', ends_at: '2026-11-01T00:00:00Z' },
+      }),
+      txn_nov_cur: txnPayload('txn_nov_cur', UID, {
+        subscription_id: 'sub_l84_period',
+        billed_at: '2026-11-01T00:01:00Z',
+        created_at: '2026-11-01T00:00:50Z',
+        billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: novEnd },
+      }),
+    };
+    const paddle = mockPaddleApi({
+      getTransaction: async (txnId) => txnFixtures[txnId] || txnPayload(txnId, UID),
+    });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_p_sub1',
+      event_type: 'subscription.activated',
+      occurred_at: '2026-10-01T00:00:00Z',
+      data: subPayload('sub_l84_period', UID, {
+        current_billing_period: { starts_at: '2026-10-01T00:00:00Z', ends_at: '2026-11-01T00:00:00Z' },
+        updated_at: '2026-10-01T00:00:00Z',
+      }),
+    }, 'evt_p_sub1', '2026-10-01T00:00:00Z', { db, paddle });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_p_oct',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-10-01T00:01:00Z',
+      data: txnFixtures.txn_oct_old,
+    }, 'evt_p_oct', '2026-10-01T00:01:00Z', { db, paddle });
+
+    // Renewal for Nov
+    await webhookHandler.processEvent({
+      event_id: 'evt_p_sub2',
+      event_type: 'subscription.updated',
+      occurred_at: '2026-11-01T00:00:00Z',
+      data: subPayload('sub_l84_period', UID, {
+        current_billing_period: { starts_at: '2026-11-01T00:00:00Z', ends_at: novEnd },
+        updated_at: '2026-11-01T00:00:00Z',
+      }),
+    }, 'evt_p_sub2', '2026-11-01T00:00:00Z', { db, paddle });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_p_nov',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-01T00:01:00Z',
+      data: txnFixtures.txn_nov_cur,
+    }, 'evt_p_nov', '2026-11-01T00:01:00Z', { db, paddle });
+
+    // Pending adjustment on OLDER October invoice advances txn_oct_old.last_event_occurred_at to Nov 10 (> Nov 1)!
+    await webhookHandler.processEvent({
+      event_id: 'evt_p_oct_pend',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-10T00:00:00Z',
+      data: {
+        id: 'adj_oct_pend', transaction_id: 'txn_oct_old', subscription_id: 'sub_l84_period', customer_id: 'ctm_user1',
+        action: 'refund', status: 'pending_approval', type: 'full', items: [{ type: 'full', amount: '399' }],
+        updated_at: '2026-11-10T00:00:00Z',
+      },
+    }, 'evt_p_oct_pend', '2026-11-10T00:00:00Z', { db, paddle });
+    assert.equal(db.state.purchases.get('txn_oct_old').last_event_occurred_at, '2026-11-10T00:00:00Z');
+
+    // Approved full refund on OLDER October invoice on Nov 12 MUST STILL NOT revoke November Pro access!
+    await webhookHandler.processEvent({
+      event_id: 'evt_p_oct_appr',
+      event_type: 'adjustment.updated',
+      occurred_at: '2026-11-12T00:00:00Z',
+      data: {
+        id: 'adj_oct_pend', transaction_id: 'txn_oct_old', subscription_id: 'sub_l84_period', customer_id: 'ctm_user1',
+        action: 'refund', status: 'approved', type: 'full', items: [{ type: 'full', amount: '399' }],
+        updated_at: '2026-11-12T00:00:00Z',
+      },
+    }, 'evt_p_oct_appr', '2026-11-12T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_oct_old').status, 'refunded');
+    assert.equal([...db.state.entitlements.values()][0].status, 'active');
+
+    // Current-period (November) full refund MUST revoke Pro access!
+    await webhookHandler.processEvent({
+      event_id: 'evt_p_nov_appr',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-15T00:00:00Z',
+      data: {
+        id: 'adj_nov_appr', transaction_id: 'txn_nov_cur', subscription_id: 'sub_l84_period', customer_id: 'ctm_user1',
+        action: 'refund', status: 'approved', type: 'full', items: [{ type: 'full', amount: '399' }],
+        updated_at: '2026-11-15T00:00:00Z',
+      },
+    }, 'evt_p_nov_appr', '2026-11-15T00:00:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_nov_cur').status, 'refunded');
+    assert.equal([...db.state.entitlements.values()][0].status, 'revoked');
+  });
+
+  test('4, 5 & 6. Checkout session completes on payment, stays retryable on payment_failed, and completes on late success without regressing', async () => {
+    const db = createIntegrityDb({
+      authUsers: [UID],
+      users: { tok_lite: USER },
+      profiles: { [UID]: { id: UID, display_id: 'VV-LITE03', email: USER.email, is_confirmed: true } },
+    });
+
+    let createdCount = 0;
+    const paddleCreate = mockPaddleApi({
+      createCustomer: async () => ({ id: 'ctm_l84_retry' }),
+      createCheckoutTransaction: async () => {
+        createdCount += 1;
+        return {
+          checkoutUrl: `https://sandbox-buy.paddle.com/chk_retry_${createdCount}`,
+          transactionId: `txn_l84_retry_${createdCount}`,
+          customerId: 'ctm_l84_retry',
+        };
+      },
+      getTransaction: async (txnId) => ({ id: txnId, status: 'ready' }),
+    });
+
+    const chk1 = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle: paddleCreate }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_lite' },
+      body: { tier: 'lifetime' },
+    });
+    assert.equal(chk1.status, 200);
+    assert.equal(chk1.body.transaction_id, 'txn_l84_retry_1');
+    const session1 = [...db.state.checkout_sessions.values()].find((s) => s.paddle_transaction_id === 'txn_l84_retry_1');
+    assert.equal(session1.status, 'ready');
+
+    // 5. transaction.payment_failed must NOT permanently mark checkout_sessions failed; retry reuses same txn
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_fail_1',
+      event_type: 'transaction.payment_failed',
+      occurred_at: '2026-11-02T00:00:00Z',
+      data: txnPayload('txn_l84_retry_1', UID, {
+        customer_id: 'ctm_l84_retry',
+        subscription_id: null,
+        status: 'payment_failed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l84_fail_1', '2026-11-02T00:00:00Z', { db, paddle: paddleCreate });
+
+    assert.equal(db.state.checkout_sessions.get(session1.id).status, 'ready');
+    const chkRetry = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle: paddleCreate }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_lite' },
+      body: { tier: 'lifetime' },
+    });
+    assert.equal(chkRetry.status, 200);
+    assert.equal(chkRetry.body.reused, true);
+    assert.equal(chkRetry.body.transaction_id, 'txn_l84_retry_1');
+    assert.equal(createdCount, 1);
+
+    // 6 & 4. Late transaction.completed for the same transaction marks checkout_sessions 'completed' and grants Pro
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_comp_1',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-02T00:02:00Z',
+      data: txnPayload('txn_l84_retry_1', UID, {
+        customer_id: 'ctm_l84_retry',
+        subscription_id: null,
+        status: 'completed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l84_comp_1', '2026-11-02T00:02:00Z', { db, paddle: paddleCreate });
+
+    assert.equal(db.state.checkout_sessions.get(session1.id).status, 'completed');
+    assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: UID }))[0].tier, 'pro');
+
+    // Out-of-order late payment_failed webhook must NEVER regress terminal completed purchase or checkout session
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_late_fail',
+      event_type: 'transaction.payment_failed',
+      occurred_at: '2026-11-02T00:03:00Z',
+      data: txnPayload('txn_l84_retry_1', UID, {
+        customer_id: 'ctm_l84_retry',
+        subscription_id: null,
+        status: 'payment_failed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l84_late_fail', '2026-11-02T00:03:00Z', { db, paddle: paddleCreate });
+
+    assert.equal(db.state.checkout_sessions.get(session1.id).status, 'completed');
+    assert.equal(db.state.purchases.get('txn_l84_retry_1').status, 'completed');
+  });
+
+  test('7 & 8. Truly completed/lagging transactions are not reused; billed is non-reusable; refunded/canceled retries only when entitlement ended (never on period-end cancel)', async () => {
+    const db = createIntegrityDb({
+      authUsers: [UID],
+      users: { tok_lite: USER },
+      profiles: { [UID]: { id: UID, display_id: 'VV-LITE04', email: USER.email, is_confirmed: true } },
+      billing_customers: { ctm_l84_4: { paddle_customer_id: 'ctm_l84_4', user_id: UID, email: USER.email } },
+    });
+
+    // A. Completed transaction with webhook lag (no purchase row in DB yet) -> 409 CHECKOUT_ALREADY_PAID, session marked completed
+    db.state.checkout_sessions.set('cs_lag', {
+      id: 'cs_lag', user_id: UID, tier: 'monthly', status: 'ready',
+      paddle_customer_id: 'ctm_l84_4', paddle_transaction_id: 'txn_lag_1',
+      checkout_url: 'https://sandbox-buy.paddle.com/lag',
+      expires_at: futureIso(1), created_at: pastIso(0), updated_at: pastIso(0),
+    });
+    const lagRes = await invokeHandler((req, res) => createCheckout(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async () => ({ id: 'txn_lag_1', status: 'completed', subscription_id: 'sub_lag_1' }),
+      }),
+    }), { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'monthly' } });
+    assert.equal(lagRes.status, 409);
+    assert.equal(lagRes.body.code, 'CHECKOUT_ALREADY_PAID');
+    assert.equal(db.state.checkout_sessions.get('cs_lag').status, 'completed');
+
+    // B. Billed transaction is non-reusable and retires cleanly to create a fresh checkout
+    let createSeq = 0;
+    db.state.checkout_sessions.set('cs_billed', {
+      id: 'cs_billed', user_id: UID, tier: 'monthly', status: 'ready',
+      paddle_customer_id: 'ctm_l84_4', paddle_transaction_id: 'txn_billed_1',
+      checkout_url: 'https://sandbox-buy.paddle.com/billed',
+      expires_at: futureIso(1), created_at: pastIso(0), updated_at: pastIso(0),
+    });
+    const billedRes = await invokeHandler((req, res) => createCheckout(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async () => ({ id: 'txn_billed_1', status: 'billed' }),
+        createCheckoutTransaction: async () => {
+          createSeq += 1;
+          return { checkoutUrl: 'https://sandbox-buy.paddle.com/new1', transactionId: `txn_fresh_${createSeq}`, customerId: 'ctm_l84_4' };
+        },
+      }),
+    }), { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'monthly' } });
+    assert.equal(billedRes.status, 200);
+    assert.equal(billedRes.body.transaction_id, 'txn_fresh_1');
+    assert.equal(db.state.checkout_sessions.get('cs_billed').status, 'superseded');
+
+    // C. Scheduled end-of-period cancellation MUST NOT be treated as canceled -> remains blocked (409)
+    db.state.subscriptions.set('sub_sched', {
+      id: 'sub_sched', user_id: UID, customer_id: 'ctm_l84_4', status: 'active',
+      cancel_at_period_end: true, scheduled_change: { action: 'cancel', effective_at: futureIso(10) },
+      current_period_end: futureIso(10),
+    });
+    const schedBlocked = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle: mockPaddleApi() }), {
+      method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'monthly' },
+    });
+    assert.equal(schedBlocked.status, 409);
+    assert.equal(schedBlocked.body.code, 'ACTIVE_SUBSCRIPTION_EXISTS');
+
+    // D. Once subscription is genuinely canceled (or purchase refunded), user CAN start a new checkout even if old session was still 'ready'
+    db.state.subscriptions.set('sub_sched', {
+      id: 'sub_sched', user_id: UID, customer_id: 'ctm_l84_4', status: 'canceled',
+      cancel_at_period_end: false, scheduled_change: null, current_period_end: null,
+    });
+    db.state.purchases.set('txn_fresh_1', {
+      id: 'txn_fresh_1', user_id: UID, customer_id: 'ctm_l84_4', subscription_id: 'sub_sched',
+      status: 'completed', is_lifetime: false,
+    });
+    const retryAfterCancel = await invokeHandler((req, res) => createCheckout(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async () => ({ id: 'txn_fresh_1', status: 'completed', subscription_id: 'sub_sched' }),
+        createCheckoutTransaction: async () => {
+          createSeq += 1;
+          return { checkoutUrl: 'https://sandbox-buy.paddle.com/new2', transactionId: `txn_fresh_${createSeq}`, customerId: 'ctm_l84_4' };
+        },
+      }),
+    }), { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'monthly' } });
+    assert.equal(retryAfterCancel.status, 200);
+    assert.equal(retryAfterCancel.body.transaction_id, 'txn_fresh_2');
+
+    // E. Refunded Lifetime purchase with lingering 'ready' session allows starting a fresh Lifetime checkout
+    db.state.checkout_sessions.set('cs_life_ref', {
+      id: 'cs_life_ref', user_id: UID, tier: 'lifetime', status: 'ready',
+      paddle_customer_id: 'ctm_l84_4', paddle_transaction_id: 'txn_life_ref',
+      checkout_url: 'https://sandbox-buy.paddle.com/life_ref',
+      expires_at: futureIso(1), created_at: pastIso(0), updated_at: pastIso(0),
+    });
+    db.state.purchases.set('txn_life_ref', {
+      id: 'txn_life_ref', user_id: UID, customer_id: 'ctm_l84_4', subscription_id: null,
+      status: 'refunded', is_lifetime: true,
+    });
+    const retryAfterLifeRefund = await invokeHandler((req, res) => createCheckout(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async () => ({ id: 'txn_life_ref', status: 'completed', subscription_id: null }),
+        createCheckoutTransaction: async () => {
+          createSeq += 1;
+          return { checkoutUrl: 'https://sandbox-buy.paddle.com/life_new', transactionId: `txn_fresh_${createSeq}`, customerId: 'ctm_l84_4' };
+        },
+      }),
+    }), { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'lifetime' } });
+    assert.equal(retryAfterLifeRefund.status, 200);
+    assert.equal(retryAfterLifeRefund.body.transaction_id, 'txn_fresh_3');
+  });
+
+  test('9. Transient Paddle lookup failure returns 503 without creating duplicate; checkout_sessions update failure recovers safely without marking payable txn failed', async () => {
+    const db = createIntegrityDb({
+      authUsers: [UID],
+      users: { tok_lite: USER },
+      profiles: { [UID]: { id: UID, display_id: 'VV-LITE05', email: USER.email, is_confirmed: true } },
+      billing_customers: { ctm_l84_5: { paddle_customer_id: 'ctm_l84_5', user_id: UID, email: USER.email } },
+    });
+
+    db.state.checkout_sessions.set('cs_transient', {
+      id: 'cs_transient', user_id: UID, tier: 'annual', status: 'ready',
+      paddle_customer_id: 'ctm_l84_5', paddle_transaction_id: 'txn_existing_1',
+      checkout_url: 'https://sandbox-buy.paddle.com/existing',
+      expires_at: futureIso(1), created_at: pastIso(0), updated_at: pastIso(0),
+    });
+
+    let createdTxnCalls = 0;
+    const transientRes = await invokeHandler((req, res) => createCheckout(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        getTransaction: async () => {
+          throw Object.assign(new Error('Paddle 502'), { status: 502 });
+        },
+        createCheckoutTransaction: async () => {
+          createdTxnCalls += 1;
+          return { checkoutUrl: 'https://dup', transactionId: 'txn_dup', customerId: 'ctm_l84_5' };
+        },
+      }),
+    }), { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'annual' } });
+
+    assert.equal(transientRes.status, 503);
+    assert.equal(transientRes.body.code, 'CHECKOUT_VERIFICATION_UNAVAILABLE');
+    assert.equal(transientRes.body.retryable, true);
+    assert.equal(createdTxnCalls, 0);
+    assert.equal(db.state.checkout_sessions.get('cs_transient').status, 'ready');
+
+    // Now test complete_checkout_session('ready') RPC failure -> safe fallback PATCH preserves ready + txn_id!
+    db.state.checkout_sessions.clear();
+    db.state.failHook = ({ type, fn, params }) => {
+      if (type === 'rpc' && fn === 'complete_checkout_session' && params.p_status === 'ready') {
+        return new Error('Simulated RPC failure');
+      }
+      return null;
+    };
+
+    const recoveredRes = await invokeHandler((req, res) => createCheckout(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        createCheckoutTransaction: async () => ({
+          checkoutUrl: 'https://sandbox-buy.paddle.com/payable',
+          transactionId: 'txn_payable_1',
+          customerId: 'ctm_l84_5',
+        }),
+      }),
+    }), { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'monthly' } });
+
+    assert.equal(recoveredRes.status, 200);
+    assert.equal(recoveredRes.body.transaction_id, 'txn_payable_1');
+    const savedSession = [...db.state.checkout_sessions.values()].find((s) => s.paddle_transaction_id === 'txn_payable_1');
+    assert.ok(savedSession);
+    assert.equal(savedSession.status, 'ready');
+    assert.equal(savedSession.checkout_url, 'https://sandbox-buy.paddle.com/payable');
+
+    // Even if BOTH complete_checkout_session AND fallback PATCH fail, NEVER mark session 'failed' and still return 200!
+    db.state.checkout_sessions.clear();
+    db.state.failHook = ({ type, fn, table, method }) => {
+      if (type === 'rpc' && fn === 'complete_checkout_session') {
+        return new Error('Simulated RPC outage');
+      }
+      if (type === 'query' && table === 'checkout_sessions' && method === 'PATCH') {
+        return new Error('Simulated PATCH outage');
+      }
+      return null;
+    };
+    const preservedRes = await invokeHandler((req, res) => createCheckout(req, res, {
+      db,
+      paddle: mockPaddleApi({
+        createCheckoutTransaction: async () => ({
+          checkoutUrl: 'https://sandbox-buy.paddle.com/payable_2',
+          transactionId: 'txn_payable_2',
+          customerId: 'ctm_l84_5',
+        }),
+      }),
+    }), { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { tier: 'monthly' } });
+
+    assert.equal(preservedRes.status, 200);
+    assert.equal(preservedRes.body.transaction_id, 'txn_payable_2');
+    const creatingSessions = [...db.state.checkout_sessions.values()];
+    assert.equal(creatingSessions.length, 1);
+    assert.notEqual(creatingSessions[0].status, 'failed');
+  });
+
+  test('10. Older invoice with later adjustment timestamp never revokes newer paid period even when Paddle transaction lookup fails', async () => {
+    const novEnd = futureIso(25);
+    const db = createIntegrityDb({
+      authUsers: [UID],
+      profiles: { [UID]: { id: UID, display_id: 'VV-LITE10', email: USER.email, is_confirmed: true } },
+      billing_customers: { ctm_fail_lkp: { paddle_customer_id: 'ctm_fail_lkp', user_id: UID, email: USER.email } },
+      subscriptions: {
+        sub_fail_lkp: {
+          id: 'sub_fail_lkp', user_id: UID, customer_id: 'ctm_fail_lkp', status: 'active',
+          plan_tier: 'pro', billing_cycle: 'monthly', price_id: PRICE_MONTHLY, product_id: PROD_VALVOICE,
+          current_period_start: '2026-11-01T00:00:00Z', current_period_end: novEnd,
+          cancel_at_period_end: false, canceled_at: null, scheduled_change: null,
+          last_event_occurred_at: '2026-11-01T00:00:00Z', last_paddle_updated_at: '2026-11-01T00:00:00Z',
+        },
+      },
+      purchases: {
+        txn_oct_tainted: {
+          id: 'txn_oct_tainted', user_id: UID, customer_id: 'ctm_fail_lkp', subscription_id: 'sub_fail_lkp',
+          amount_cents: 399, currency: 'USD', status: 'completed', product_id: PROD_VALVOICE, price_id: PRICE_MONTHLY,
+          is_lifetime: false, created_at: '2026-10-01T00:01:00Z', last_event_occurred_at: '2026-11-10T00:00:00Z',
+        },
+        txn_nov_active: {
+          id: 'txn_nov_active', user_id: UID, customer_id: 'ctm_fail_lkp', subscription_id: 'sub_fail_lkp',
+          amount_cents: 399, currency: 'USD', status: 'completed', product_id: PROD_VALVOICE, price_id: PRICE_MONTHLY,
+          is_lifetime: false, created_at: '2026-11-01T00:01:00Z', last_event_occurred_at: '2026-11-01T00:01:00Z',
+        },
+      },
+      entitlements: {
+        ent_fail_lkp: {
+          id: 'ent_fail_lkp', user_id: UID, tier: 'pro', source_type: 'subscription', source_id: 'sub_fail_lkp',
+          status: 'active', is_lifetime: false, valid_from: '2026-11-01T00:00:00Z', valid_until: novEnd,
+          last_verified_at: pastIso(0), created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
+        },
+      },
+    });
+
+    const failingPaddle = mockPaddleApi({
+      getTransaction: async () => {
+        throw Object.assign(new Error('Paddle 503 outage'), { status: 503 });
+      },
+    });
+
+    // Direct helper check with txnData = null: old tainted invoice must NOT revoke, current invoice MUST revoke
+    assert.equal(await shouldRevokeSubscriptionForTransaction('txn_oct_tainted', 'sub_fail_lkp', null, db), false);
+    assert.equal(await shouldRevokeSubscriptionForTransaction('txn_nov_active', 'sub_fail_lkp', null, db), true);
+
+    // End-to-end approved full refund webhook on older October invoice while Paddle getTransaction fails
+    await webhookHandler.processEvent({
+      event_id: 'evt_oct_fail_lkp',
+      event_type: 'adjustment.updated',
+      occurred_at: '2026-11-12T00:00:00Z',
+      data: {
+        id: 'adj_oct_fail_lkp',
+        transaction_id: 'txn_oct_tainted',
+        subscription_id: 'sub_fail_lkp',
+        customer_id: 'ctm_fail_lkp',
+        action: 'refund',
+        status: 'approved',
+        type: 'full',
+        items: [{ type: 'full', amount: '399' }],
+        updated_at: '2026-11-12T00:00:00Z',
+      },
+    }, 'evt_oct_fail_lkp', '2026-11-12T00:00:00Z', { db, paddle: failingPaddle });
+
+    assert.equal(db.state.purchases.get('txn_oct_tainted').status, 'refunded');
+    assert.equal(db.state.entitlements.get('ent_fail_lkp').status, 'active');
+    assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: UID }))[0].tier, 'pro');
+
+    // Current-period refund even with failed Paddle lookup still revokes active entitlement
+    await webhookHandler.processEvent({
+      event_id: 'evt_nov_fail_lkp',
+      event_type: 'adjustment.created',
+      occurred_at: '2026-11-15T00:00:00Z',
+      data: {
+        id: 'adj_nov_fail_lkp',
+        transaction_id: 'txn_nov_active',
+        subscription_id: 'sub_fail_lkp',
+        customer_id: 'ctm_fail_lkp',
+        action: 'refund',
+        status: 'approved',
+        type: 'full',
+        items: [{ type: 'full', amount: '399' }],
+        updated_at: '2026-11-15T00:00:00Z',
+      },
+    }, 'evt_nov_fail_lkp', '2026-11-15T00:00:00Z', { db, paddle: failingPaddle });
+
+    assert.equal(db.state.purchases.get('txn_nov_active').status, 'refunded');
+    assert.equal(db.state.entitlements.get('ent_fail_lkp').status, 'revoked');
+  });
+
+  test('11. Paid Lifetime txn keeps checkout session ready, blocks repeat checkout with 409, completes on transaction.completed, and never regresses', async () => {
+    const db = createIntegrityDb({
+      authUsers: [UID],
+      users: { tok_lite: USER },
+      profiles: { [UID]: { id: UID, display_id: 'VV-LITE11', email: USER.email, is_confirmed: true } },
+    });
+
+    let createdCount = 0;
+    let currentPaddleStatus = 'ready';
+    const paddle = mockPaddleApi({
+      createCustomer: async () => ({ id: 'ctm_l84_paid' }),
+      createCheckoutTransaction: async () => {
+        createdCount += 1;
+        return {
+          checkoutUrl: `https://sandbox-buy.paddle.com/chk_paid_${createdCount}`,
+          transactionId: `txn_l84_paid_${createdCount}`,
+          customerId: 'ctm_l84_paid',
+        };
+      },
+      getTransaction: async (txnId) => txnPayload(txnId, UID, {
+        customer_id: 'ctm_l84_paid',
+        subscription_id: null,
+        status: currentPaddleStatus,
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    });
+
+    const chk1 = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_lite' },
+      body: { tier: 'lifetime' },
+    });
+    assert.equal(chk1.status, 200);
+    assert.equal(chk1.body.transaction_id, 'txn_l84_paid_1');
+    const sid = [...db.state.checkout_sessions.values()].find((s) => s.paddle_transaction_id === 'txn_l84_paid_1').id;
+    assert.equal(db.state.checkout_sessions.get(sid).status, 'ready');
+
+    // Declined card payment_failed keeps session ready & retryable
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_paid_declined',
+      event_type: 'transaction.payment_failed',
+      occurred_at: '2026-11-01T00:00:30Z',
+      data: txnPayload('txn_l84_paid_1', UID, {
+        customer_id: 'ctm_l84_paid',
+        subscription_id: null,
+        status: 'payment_failed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l84_paid_declined', '2026-11-01T00:00:30Z', { db, paddle });
+    assert.equal(db.state.checkout_sessions.get(sid).status, 'ready');
+
+    const retryDeclined = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_lite' },
+      body: { tier: 'lifetime' },
+    });
+    assert.equal(retryDeclined.status, 200);
+    assert.equal(retryDeclined.body.reused, true);
+    assert.equal(retryDeclined.body.transaction_id, 'txn_l84_paid_1');
+    assert.equal(createdCount, 1);
+
+    // 1. transaction.paid persists 'paid' purchase WITHOUT completing checkout_sessions or granting Pro
+    currentPaddleStatus = 'paid';
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_paid_interim',
+      event_type: 'transaction.paid',
+      occurred_at: '2026-11-01T00:01:00Z',
+      data: txnPayload('txn_l84_paid_1', UID, {
+        customer_id: 'ctm_l84_paid',
+        subscription_id: null,
+        status: 'paid',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l84_paid_interim', '2026-11-01T00:01:00Z', { db, paddle });
+
+    assert.equal(db.state.purchases.get('txn_l84_paid_1').status, 'paid');
+    assert.equal(db.state.checkout_sessions.get(sid).status, 'ready');
+    assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: UID }))[0].tier, 'free');
+
+    // Sync during 'paid' also must NOT mark checkout_sessions completed
+    const syncPaid = await invokeHandler(
+      (req, res) => syncUserEntitlements(req, res, { db, paddle, bypassCooldown: true }),
+      { method: 'POST', headers: { authorization: 'Bearer tok_lite' }, body: { transaction_id: 'txn_l84_paid_1' } }
+    );
+    assert.equal(syncPaid.status, 200);
+    assert.equal(syncPaid.body.tier, 'free');
+    assert.equal(db.state.checkout_sessions.get(sid).status, 'ready');
+
+    // 2. Repeated checkout requests while 'paid' return 409 CHECKOUT_ALREADY_PAID and create ZERO duplicate transactions
+    const repeatPaid1 = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_lite' },
+      body: { tier: 'lifetime' },
+    });
+    assert.equal(repeatPaid1.status, 409);
+    assert.equal(repeatPaid1.body.code, 'CHECKOUT_ALREADY_PAID');
+    assert.equal(db.state.checkout_sessions.get(sid).status, 'ready');
+
+    const repeatPaid2 = await invokeHandler((req, res) => createCheckout(req, res, { db, paddle }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_lite' },
+      body: { tier: 'lifetime' },
+    });
+    assert.equal(repeatPaid2.status, 409);
+    assert.equal(repeatPaid2.body.code, 'CHECKOUT_ALREADY_PAID');
+    assert.equal(createdCount, 1);
+
+    // 3. transaction.completed subsequently completes the same checkout session and grants Lifetime Pro
+    currentPaddleStatus = 'completed';
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_paid_done',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-01T00:02:00Z',
+      data: txnPayload('txn_l84_paid_1', UID, {
+        customer_id: 'ctm_l84_paid',
+        subscription_id: null,
+        status: 'completed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l84_paid_done', '2026-11-01T00:02:00Z', { db, paddle });
+
+    assert.equal(db.state.checkout_sessions.get(sid).status, 'completed');
+    assert.equal(db.state.purchases.get('txn_l84_paid_1').status, 'completed');
+    assert.equal((await db.rpc('get_effective_entitlement', { p_user_id: UID }))[0].tier, 'pro');
+
+    // 4. Late payment_failed cannot regress completed session or completed purchase
+    await webhookHandler.processEvent({
+      event_id: 'evt_l84_paid_late_fail',
+      event_type: 'transaction.payment_failed',
+      occurred_at: '2026-11-01T00:03:00Z',
+      data: txnPayload('txn_l84_paid_1', UID, {
+        customer_id: 'ctm_l84_paid',
+        subscription_id: null,
+        status: 'payment_failed',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      }),
+    }, 'evt_l84_paid_late_fail', '2026-11-01T00:03:00Z', { db, paddle });
+
+    assert.equal(db.state.checkout_sessions.get(sid).status, 'completed');
+    assert.equal(db.state.purchases.get('txn_l84_paid_1').status, 'completed');
+  });
+});

@@ -35,6 +35,7 @@ const {
   applyPurchaseAndAdjustmentRpc,
   summarizeTransactionAdjustments,
   shouldRevokeSubscriptionForTransaction,
+  markCheckoutSessionCompleted,
   extractAdjustmentFields,
   persistTransactionViaRpc,
 } = require('../../lib/entitlements');
@@ -268,10 +269,27 @@ async function handleSubscriptionEvent(event, occurredAt, opts = {}) {
   const existingRows = await db.query(
     'subscriptions',
     'GET',
-    `id=eq.${encodeURIComponent(subId)}&select=id,user_id,status`
+    `id=eq.${encodeURIComponent(subId)}&select=id,user_id,status,last_paddle_updated_at`
   );
   const stored = existingRows?.[0] || null;
   const effectiveStatus = String(opts.forceStatus || sub.status || 'active').trim().toLowerCase();
+
+  // Never allow a delayed non-canceled webhook to reactivate an already canceled Paddle subscription.
+  if (stored?.status === 'canceled' && effectiveStatus !== 'canceled') {
+    console.log(`[Webhook] Ignoring non-canceled ${event.event_type} for already-canceled ${subId}`);
+    return { ignored: true, diagnostic: 'stale_terminal_ignored' };
+  }
+
+  // Reject delayed webhooks older than the last authoritative Paddle subscription update timestamp
+  // (protects state advanced via /api/subscriptions/cancel or /api/entitlements/sync where occurred_at is null).
+  if (stored?.last_paddle_updated_at) {
+    const storedUpdMs = Date.parse(stored.last_paddle_updated_at);
+    const incomingUpdMs = sub.updated_at ? Date.parse(sub.updated_at) : Date.parse(occurredAt);
+    if (Number.isFinite(storedUpdMs) && Number.isFinite(incomingUpdMs) && incomingUpdMs < storedUpdMs) {
+      console.log(`[Webhook] Ignoring stale ${event.event_type} for ${subId} (incoming < stored last_paddle_updated_at)`);
+      return { ignored: true, diagnostic: 'stale_paddle_updated_ignored' };
+    }
+  }
 
   let userId = await resolveUserId(sub, { existingUserId: stored?.user_id, subscriptionId: subId }, db);
   userId = normalizeUuid(userId);
@@ -325,7 +343,7 @@ async function handleTransactionPaid(event, occurredAt, deps = {}) {
   }
 
   // Paid is an interim state before transaction.completed: persist purchase as 'paid'
-  // and NEVER grant Pro entitlement prematurely.
+  // and NEVER grant Pro entitlement prematurely or mark checkout_sessions completed.
   await persistTransactionViaRpc(txn, {
     purchaseStatus: 'paid',
     entitlementEffect: 'none',
@@ -389,6 +407,8 @@ async function handleTransactionCompleted(event, occurredAt, deps = {}) {
     paddleUpdatedAt: txn.updated_at || null,
   }, db, paddle);
 
+  await markCheckoutSessionCompleted(txn.id, txn.customer_id || null, db);
+
   if (userId && isLifetime && purchaseStatus === 'completed') {
     console.log(`[Webhook] Lifetime entitlement granted to user ${userId} via transaction ${txn.id}`);
   } else if (userId) {
@@ -433,6 +453,24 @@ async function handleTransactionPaymentFailed(event, occurredAt, deps = {}) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Adjustment & Chargeback Handlers (Paddle Billing v1 adjustments only)
 // ─────────────────────────────────────────────────────────────────────────────
+
+async function _resolveTransactionPeriodContext(txnForContext, existingPurchase, txnId, paddle) {
+  if (
+    txnForContext &&
+    txnForContext !== existingPurchase &&
+    (txnForContext.billing_period || txnForContext.billed_at || txnForContext.created_at)
+  ) {
+    return txnForContext;
+  }
+  if (typeof paddle?.getTransaction === 'function') {
+    try {
+      return await paddle.getTransaction(txnId, { includeAdjustments: false });
+    } catch {
+      return txnForContext !== existingPurchase ? txnForContext : null;
+    }
+  }
+  return txnForContext !== existingPurchase ? txnForContext : null;
+}
 
 async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
   const db = deps.db || defaultDb;
@@ -481,14 +519,7 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
     entitlementEffect = 'revoke';
 
     if (subId) {
-      let txnForPeriodCheck = txnForContext !== existingPurchase ? txnForContext : null;
-      if (!existingPurchase && !txnForPeriodCheck && typeof paddle?.getTransaction === 'function') {
-        try {
-          txnForPeriodCheck = await paddle.getTransaction(txnId, { includeAdjustments: false });
-        } catch {
-          txnForPeriodCheck = null;
-        }
-      }
+      const txnForPeriodCheck = await _resolveTransactionPeriodContext(txnForContext, existingPurchase, txnId, paddle);
       revokeSubEntitlement = await shouldRevokeSubscriptionForTransaction(txnId, subId, txnForPeriodCheck, db);
     }
   } else if (evaluation.action === 'refund' && evaluation.status === 'approved' && !evaluation.isTaxOnly && !evaluation.shouldCheckReversal) {
@@ -517,10 +548,11 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
       purchaseStatus = 'refunded';
       entitlementEffect = 'revoke';
       if (subId) {
+        const txnForPeriodCheck = await _resolveTransactionPeriodContext(txnForContext, existingPurchase, txnId, paddle);
         revokeSubEntitlement = await shouldRevokeSubscriptionForTransaction(
           txnId,
           subId,
-          txnForContext !== existingPurchase ? txnForContext : null,
+          txnForPeriodCheck,
           db
         );
       }

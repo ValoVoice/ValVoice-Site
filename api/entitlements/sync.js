@@ -28,6 +28,7 @@ const {
   ensureParentSubscriptionForTransaction,
   summarizeTransactionAdjustments,
   shouldRevokeSubscriptionForTransaction,
+  markCheckoutSessionCompleted,
   extractAdjustmentFields,
   persistTransactionViaRpc,
 } = require('../../lib/entitlements');
@@ -335,6 +336,8 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
       revokeSubscriptionEntitlement: isLast ? revokeSubEntitlement : false,
     }, db);
   }
+
+  await markCheckoutSessionCompleted(liveTxn.id, liveTxn.customer_id || null, db);
 
   if (seenTxns) seenTxns.set(liveTxn.id, effectiveStatus);
   return { changed: true, status: effectiveStatus, isLifetime: validation.isLifetime };

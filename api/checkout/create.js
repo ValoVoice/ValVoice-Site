@@ -71,6 +71,104 @@ function isRpcMissingError(err) {
   return err?.status === 404 || code === 'PGRST202' || /Could not find the function/i.test(err?.message || '');
 }
 
+/**
+ * Checks whether a previously completed transaction's entitlement has genuinely ended
+ * (refunded/disputed purchase or fully canceled subscription — never scheduled period-end
+ * cancellation, webhook lag, or interim paid state).
+ */
+async function hasPreviousTransactionEntitlementEnded(liveTxn, txnId, userId, db) {
+  const [purchaseRows, effRows] = await Promise.all([
+    db.query(
+      'purchases',
+      'GET',
+      `id=eq.${encodeURIComponent(txnId)}&select=id,status,subscription_id,is_lifetime`
+    ).catch(() => []),
+    db.rpc('get_effective_entitlement', { p_user_id: userId }).catch(() => []),
+  ]);
+
+  const purchase = purchaseRows?.[0] || null;
+  const effective = Array.isArray(effRows) ? effRows[0] : effRows;
+
+  // If the user still holds an active entitlement tied to this txn or its subscription, block re-checkout
+  const subId = liveTxn?.subscription_id || purchase?.subscription_id || null;
+  if (
+    effective?.tier === 'pro' &&
+    (effective.source_id === txnId || (subId && effective.source_id === subId))
+  ) {
+    return false;
+  }
+
+  if (!purchase || purchase.status === 'paid') {
+    return false;
+  }
+
+  if (purchase.status === 'refunded' || purchase.status === 'disputed') {
+    if (subId) {
+      const subRows = await db.query(
+        'subscriptions',
+        'GET',
+        `id=eq.${encodeURIComponent(subId)}&select=id,status`
+      ).catch(() => []);
+      const subStatus = String(subRows?.[0]?.status || '').toLowerCase();
+      if (ACTIVE_SUB_STATUSES.has(subStatus) || subStatus === 'paused') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (subId) {
+    const subRows = await db.query(
+      'subscriptions',
+      'GET',
+      `id=eq.${encodeURIComponent(subId)}&select=id,status,cancel_at_period_end,scheduled_change`
+    ).catch(() => []);
+    const sub = subRows?.[0] || null;
+    if (!sub) return false;
+    // Only a truly terminal 'canceled' subscription allows starting a fresh checkout.
+    // Active subscriptions with cancel_at_period_end / scheduled_change remain active until period end.
+    return String(sub.status || '').toLowerCase() === 'canceled';
+  }
+
+  return false;
+}
+
+/**
+ * Persists a newly created Paddle checkout transaction onto its checkout_sessions row.
+ * Never marks an already-created payable transaction as 'failed' if DB persistence fails.
+ */
+async function persistReadyCheckoutSession(db, sessionId, customerId, transactionId, checkoutUrl) {
+  try {
+    await db.rpc('complete_checkout_session', {
+      p_session_id: sessionId,
+      p_status: 'ready',
+      p_paddle_customer_id: customerId,
+      p_paddle_transaction_id: transactionId,
+      p_checkout_url: checkoutUrl,
+    });
+    return true;
+  } catch (rpcErr) {
+    console.warn(`[Checkout] complete_checkout_session('ready') failed for session ${sessionId}, attempting fallback PATCH:`, rpcErr.message);
+    try {
+      await db.query(
+        'checkout_sessions',
+        'PATCH',
+        `id=eq.${encodeURIComponent(sessionId)}`,
+        {
+          status: 'ready',
+          ...(customerId ? { paddle_customer_id: customerId } : {}),
+          paddle_transaction_id: transactionId,
+          checkout_url: checkoutUrl,
+        }
+      );
+      return true;
+    } catch (patchErr) {
+      console.warn(`[Checkout] Fallback PATCH checkout_sessions failed for session ${sessionId}; preserving transaction ${transactionId}:`, patchErr.message);
+      return false;
+    }
+  }
+}
+
 async function resolveOrCreatePaddleCustomer(user, existingCustomerId, db, paddle) {
   // 1. Reuse existing mapped customer_id from billing_customers
   if (existingCustomerId) {
@@ -242,6 +340,7 @@ async function createCheckout(req, res, deps = {}) {
   let sessionId = null;
   let mappedCustomerId = null;
   let useSessionRpc = true;
+  let transactionCreated = false;
 
   try {
     let claim = null;
@@ -290,25 +389,58 @@ async function createCheckout(req, res, deps = {}) {
 
     if (claim?.claim_outcome === 'reuse_ready' && claim.paddle_transaction_id && claim.checkout_url) {
       let reusable = true;
+      let txnNotFound = false;
+      let liveStatus = '';
+      let sessionFinalized = false;
+
       if (typeof paddle.getTransaction === 'function') {
+        let liveTxn = null;
         try {
-          const liveTxn = await paddle.getTransaction(claim.paddle_transaction_id, { includeAdjustments: false });
-          const liveStatus = String(liveTxn?.status || '').toLowerCase();
-          if (liveStatus === 'completed' || liveStatus === 'paid') {
-            await db.rpc('complete_checkout_session', {
-              p_session_id: claim.session_id,
-              p_status: 'completed',
-            }).catch(() => {});
+          liveTxn = await paddle.getTransaction(claim.paddle_transaction_id, { includeAdjustments: false });
+        } catch (txnErr) {
+          if (txnErr?.status === 404) {
+            reusable = false;
+            txnNotFound = true;
+          } else {
+            // Transient non-404 lookup failure: fail safely with a retryable 503 response
+            // and never create a duplicate transaction when existing transaction state is unknown.
+            res.setHeader('Retry-After', '5');
+            return json(res, 503, {
+              error: 'Unable to verify your existing checkout session right now. Please try again in a moment.',
+              code: 'CHECKOUT_VERIFICATION_UNAVAILABLE',
+              retryable: true,
+            });
+          }
+        }
+
+        liveStatus = String(liveTxn?.status || '').toLowerCase();
+        if (liveStatus === 'paid') {
+          // Interim 'paid' state: keep checkout_sessions as 'ready' (do not mark completed yet)
+          // so repeated checkout clicks remain blocked with 409 and never create duplicates.
+          return json(res, 409, {
+            error: 'A recent checkout payment has already been received. Please check your Account page to sync your membership.',
+            code: 'CHECKOUT_ALREADY_PAID',
+          });
+        }
+        if (liveStatus === 'completed') {
+          await db.rpc('complete_checkout_session', {
+            p_session_id: claim.session_id,
+            p_status: 'completed',
+          }).catch(() => {});
+          sessionFinalized = true;
+
+          const ended = await hasPreviousTransactionEntitlementEnded(liveTxn, claim.paddle_transaction_id, user.id, db);
+
+          if (!ended) {
             return json(res, 409, {
               error: 'A recent checkout payment has already been received. Please check your Account page to sync your membership.',
               code: 'CHECKOUT_ALREADY_PAID',
             });
           }
-          if (liveStatus === 'canceled' || liveStatus === 'past_due') {
-            reusable = false;
-          }
-        } catch (txnErr) {
-          if (txnErr.status === 404) reusable = false;
+
+          reusable = false;
+        } else if (liveStatus === 'canceled' || liveStatus === 'past_due' || liveStatus === 'billed') {
+          reusable = false;
         }
       }
 
@@ -321,11 +453,14 @@ async function createCheckout(req, res, deps = {}) {
         }, user));
       }
 
-      // Mark canceled/stale transaction superseded and re-claim
-      await db.rpc('complete_checkout_session', {
-        p_session_id: claim.session_id,
-        p_status: 'canceled',
-      }).catch(() => {});
+      // Mark canceled/stale/billed transaction superseded/canceled (preserve 'completed' if already finalized)
+      if (!sessionFinalized) {
+        const retireStatus = (liveStatus === 'canceled' || txnNotFound) ? 'canceled' : 'superseded';
+        await db.rpc('complete_checkout_session', {
+          p_session_id: claim.session_id,
+          p_status: retireStatus,
+        }).catch(() => {});
+      }
 
       const reclaimRows = await db.rpc('claim_checkout_session', {
         p_user_id: user.id,
@@ -334,6 +469,15 @@ async function createCheckout(req, res, deps = {}) {
         p_reuse_ttl_seconds: 900,
       });
       claim = Array.isArray(reclaimRows) ? reclaimRows[0] : reclaimRows;
+      if (claim?.claim_outcome === 'blocked') {
+        const isLife = claim.reason === 'already_lifetime';
+        return json(res, 409, {
+          error: isLife
+            ? 'You already hold an active Lifetime license.'
+            : 'You already have an active subscription. Manage your subscription from your Account page.',
+          code: isLife ? 'ALREADY_LIFETIME' : 'ACTIVE_SUBSCRIPTION_EXISTS',
+        });
+      }
       if (claim?.claim_outcome !== 'claimed') {
         return json(res, 409, {
           error: 'Unable to start checkout right now. Please try again in a moment.',
@@ -376,15 +520,10 @@ async function createCheckout(req, res, deps = {}) {
       installationId,
       customerId,
     });
+    transactionCreated = true;
 
     if (useSessionRpc && sessionId) {
-      await db.rpc('complete_checkout_session', {
-        p_session_id: sessionId,
-        p_status: 'ready',
-        p_paddle_customer_id: customerId,
-        p_paddle_transaction_id: transactionId,
-        p_checkout_url: checkoutUrl,
-      }).catch(() => {});
+      await persistReadyCheckoutSession(db, sessionId, customerId, transactionId, checkoutUrl);
     }
 
     console.log(`[Checkout] Created transaction ${transactionId} for user ${user.id} tier=${tier}`);
@@ -395,7 +534,7 @@ async function createCheckout(req, res, deps = {}) {
       tier,
     }, user));
   } catch (err) {
-    if (useSessionRpc && sessionId) {
+    if (useSessionRpc && sessionId && !transactionCreated) {
       await db.rpc('complete_checkout_session', {
         p_session_id: sessionId,
         p_status: 'failed',

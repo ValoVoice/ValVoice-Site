@@ -91,6 +91,43 @@ async function loadAuthoritativeAccountSummary(user, db, purchaseQueryOpts) {
   });
 }
 
+async function respondIdempotentCancel(res, liveSub, { user, targetSubId, effectiveFrom, mode, db, paddle, purchaseQueryOpts }) {
+  const isAlreadyCanceled = mode === 'canceled';
+  try {
+    await syncConfirmedSubscriptionState(liveSub, user.id, db, paddle);
+  } catch {
+    return json(res, 502, {
+      error: isAlreadyCanceled
+        ? 'Subscription is canceled on Paddle, but local account synchronization failed. Please click Sync Status.'
+        : 'Subscription cancellation is already scheduled on Paddle, but local database synchronization failed.',
+      code: 'DB_SYNC_FAILED_AFTER_PADDLE_CANCEL',
+      paddle_canceled: true,
+    });
+  }
+  const account = await loadAuthoritativeAccountSummary(user, db, purchaseQueryOpts);
+  if (isAlreadyCanceled) {
+    return json(res, 200, {
+      canceled: true,
+      idempotent: true,
+      already_canceled: true,
+      effective_from: effectiveFrom,
+      subscription_id: targetSubId,
+      status: 'canceled',
+      account,
+    });
+  }
+  return json(res, 200, {
+    canceled: true,
+    idempotent: true,
+    already_scheduled: true,
+    effective_from: 'next_billing_period',
+    subscription_id: targetSubId,
+    status: String(liveSub?.status || '').toLowerCase(),
+    scheduled_change: liveSub.scheduled_change,
+    account,
+  });
+}
+
 async function cancelUserSubscription(req, res, deps = {}) {
   const db = deps.db || defaultDb;
   const paddle = deps.paddle || defaultPaddle;
@@ -229,24 +266,14 @@ async function cancelUserSubscription(req, res, deps = {}) {
 
     // 5a. Already canceled -> idempotently synchronize DB and return 200
     if (liveStatus === 'canceled') {
-      try {
-        await syncConfirmedSubscriptionState(liveSub, user.id, db, paddle);
-      } catch (dbErr) {
-        return json(res, 502, {
-          error: 'Subscription is canceled on Paddle, but local account synchronization failed. Please click Sync Status.',
-          code: 'DB_SYNC_FAILED_AFTER_PADDLE_CANCEL',
-          paddle_canceled: true,
-        });
-      }
-      const account = await loadAuthoritativeAccountSummary(user, db, deps.purchaseQueryOpts);
-      return json(res, 200, {
-        canceled: true,
-        idempotent: true,
-        already_canceled: true,
-        effective_from: effectiveFrom,
-        subscription_id: targetSubId,
-        status: 'canceled',
-        account,
+      return respondIdempotentCancel(res, liveSub, {
+        user,
+        targetSubId,
+        effectiveFrom,
+        mode: 'canceled',
+        db,
+        paddle,
+        purchaseQueryOpts: deps.purchaseQueryOpts,
       });
     }
 
@@ -260,25 +287,14 @@ async function cancelUserSubscription(req, res, deps = {}) {
 
     // 5c. Already scheduled for cancellation at period end -> idempotent when requesting next_billing_period
     if (scheduledAction === 'cancel' && effectiveFrom === 'next_billing_period') {
-      try {
-        await syncConfirmedSubscriptionState(liveSub, user.id, db, paddle);
-      } catch (dbErr) {
-        return json(res, 502, {
-          error: 'Subscription cancellation is already scheduled on Paddle, but local database synchronization failed.',
-          code: 'DB_SYNC_FAILED_AFTER_PADDLE_CANCEL',
-          paddle_canceled: true,
-        });
-      }
-      const account = await loadAuthoritativeAccountSummary(user, db, deps.purchaseQueryOpts);
-      return json(res, 200, {
-        canceled: true,
-        idempotent: true,
-        already_scheduled: true,
-        effective_from: 'next_billing_period',
-        subscription_id: targetSubId,
-        status: liveStatus,
-        scheduled_change: liveSub.scheduled_change,
-        account,
+      return respondIdempotentCancel(res, liveSub, {
+        user,
+        targetSubId,
+        effectiveFrom,
+        mode: 'scheduled',
+        db,
+        paddle,
+        purchaseQueryOpts: deps.purchaseQueryOpts,
       });
     }
 
@@ -289,18 +305,68 @@ async function cancelUserSubscription(req, res, deps = {}) {
     try {
       updatedSub = await paddle.cancelSubscription(targetSubId, effectiveFrom);
     } catch (cancelErr) {
-      // Handle Paddle pending-scheduled-change lock cleanly when escalating a scheduled cancel to immediate cancel
-      if (
-        cancelErr?.paddleCode === 'subscription_locked_pending_changes' &&
-        scheduledAction === 'cancel' &&
-        effectiveFrom === 'immediately' &&
-        typeof paddle.updateSubscription === 'function'
-      ) {
+      const isPendingChangeLock = cancelErr?.paddleCode === 'subscription_locked_pending_changes';
+      const isAlreadyCanceledCode =
+        cancelErr?.paddleCode === 'subscription_canceled_already' ||
+        cancelErr?.paddleCode === 'subscription_already_canceled';
+      const isGenericConflict =
+        !isPendingChangeLock &&
+        !isAlreadyCanceledCode &&
+        (cancelErr?.status === 400 || cancelErr?.status === 409);
+
+      // Reconcile recognized pending-change locks, already-canceled codes, or concurrent 400/409 conflicts
+      // by fetching the latest Paddle subscription once (never blindly clearing unrelated scheduled changes).
+      if (isPendingChangeLock || isAlreadyCanceledCode || isGenericConflict) {
+        let latestSub = null;
         try {
-          await paddle.updateSubscription(targetSubId, { scheduled_change: null });
-          updatedSub = await paddle.cancelSubscription(targetSubId, 'immediately');
-        } catch (escalationErr) {
-          cancelErr = escalationErr;
+          latestSub = await paddle.getSubscription(targetSubId);
+        } catch {
+          latestSub = null;
+        }
+
+        if (latestSub) {
+          const latestStatus = String(latestSub.status || '').toLowerCase();
+          const latestSchedAction = String(latestSub.scheduled_change?.action || '').toLowerCase();
+
+          if (latestStatus === 'canceled') {
+            return respondIdempotentCancel(res, latestSub, {
+              user,
+              targetSubId,
+              effectiveFrom,
+              mode: 'canceled',
+              db,
+              paddle,
+              purchaseQueryOpts: deps.purchaseQueryOpts,
+            });
+          }
+
+          if (effectiveFrom === 'next_billing_period' && latestSchedAction === 'cancel') {
+            return respondIdempotentCancel(res, latestSub, {
+              user,
+              targetSubId,
+              effectiveFrom,
+              mode: 'scheduled',
+              db,
+              paddle,
+              purchaseQueryOpts: deps.purchaseQueryOpts,
+            });
+          }
+
+          // Only clear a pending cancellation scheduled_change on an explicit subscription_locked_pending_changes
+          // when escalating to immediate cancellation; never clear unrelated pause/resume scheduled changes.
+          if (
+            isPendingChangeLock &&
+            effectiveFrom === 'immediately' &&
+            latestSchedAction === 'cancel' &&
+            typeof paddle.updateSubscription === 'function'
+          ) {
+            try {
+              await paddle.updateSubscription(targetSubId, { scheduled_change: null });
+              updatedSub = await paddle.cancelSubscription(targetSubId, 'immediately');
+            } catch (escalationErr) {
+              cancelErr = escalationErr;
+            }
+          }
         }
       }
 

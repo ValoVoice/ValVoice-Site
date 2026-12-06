@@ -1898,3 +1898,178 @@ describe('7. Phase 5 Purchase Transaction Date Resolution, Pagination & Browser 
     assert.equal(recoveredAccount.latest_purchase.created_at, '2026-11-29T12:50:45.947758+00:00');
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Phase 8.4 Lite — Concurrent Cancellation Conflict Resolution
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('7. Phase 8.4 Lite — Concurrent Cancellation Conflict Resolution', () => {
+  test('subscription_locked_pending_changes resolves concurrent cancel/schedule cleanly and never clears unrelated pause/resume changes', async () => {
+    // 1. Concurrent immediate cancel wins first -> second request hits subscription_locked_pending_changes and resolves as idempotent already_canceled
+    const db1 = createPhase3MockDb({
+      users: { jwt_a: { id: USER_A, email: 'a@test.dev' } },
+      profiles: { [USER_A]: { id: USER_A, display_id: 'VV-A111', email: 'a@test.dev', is_confirmed: true } },
+      billing_customers: { [CTM_A]: { paddle_customer_id: CTM_A, user_id: USER_A } },
+      subscriptions: {
+        [SUB_A]: { id: SUB_A, user_id: USER_A, customer_id: CTM_A, status: 'active', billing_cycle: 'monthly', price_id: PRICE_MONTHLY, product_id: PROD_PRO },
+      },
+      entitlements: {
+        ent_a: { id: 'ent_a', user_id: USER_A, tier: 'pro', source_type: 'subscription', source_id: SUB_A, status: 'active', is_lifetime: false, valid_until: FUTURE_ISO },
+      },
+    });
+    let reads1 = 0;
+    let updatedCalled1 = false;
+    const resAlreadyCanceled = await invokeHandler((r, s) => cancelModule.cancelUserSubscription(r, s, {
+      db: db1,
+      paddle: {
+        async getSubscription() {
+          reads1 += 1;
+          return reads1 === 1
+            ? makeLiveSub({ status: 'active' })
+            : makeLiveSub({ status: 'canceled', current_billing_period: null, canceled_at: new Date().toISOString() });
+        },
+        async cancelSubscription() {
+          throw Object.assign(new Error('Locked'), { status: 400, paddleCode: 'subscription_locked_pending_changes' });
+        },
+        async updateSubscription() {
+          updatedCalled1 = true;
+          return makeLiveSub();
+        },
+      },
+    }), { headers: { authorization: 'Bearer jwt_a' }, body: { subscription_id: SUB_A, effective_from: 'immediately' } });
+
+    assert.equal(resAlreadyCanceled.status, 200);
+    assert.equal(resAlreadyCanceled.body.idempotent, true);
+    assert.equal(resAlreadyCanceled.body.already_canceled, true);
+    assert.equal(updatedCalled1, false);
+    assert.equal(db1.state.subscriptions.get(SUB_A).status, 'canceled');
+    assert.equal(db1.state.entitlements.get('ent_a').status, 'revoked');
+
+    // 2. Concurrent period-end cancel wins first -> second period-end cancel resolves as already_scheduled
+    const db2 = createPhase3MockDb({
+      users: { jwt_a: { id: USER_A, email: 'a@test.dev' } },
+      profiles: { [USER_A]: { id: USER_A, display_id: 'VV-A111', email: 'a@test.dev', is_confirmed: true } },
+      billing_customers: { [CTM_A]: { paddle_customer_id: CTM_A, user_id: USER_A } },
+      subscriptions: {
+        [SUB_A]: { id: SUB_A, user_id: USER_A, customer_id: CTM_A, status: 'active', billing_cycle: 'monthly', price_id: PRICE_MONTHLY, product_id: PROD_PRO },
+      },
+    });
+    let reads2 = 0;
+    const resAlreadyScheduled = await invokeHandler((r, s) => cancelModule.cancelUserSubscription(r, s, {
+      db: db2,
+      paddle: {
+        async getSubscription() {
+          reads2 += 1;
+          return reads2 === 1
+            ? makeLiveSub({ status: 'active', scheduled_change: null })
+            : makeLiveSub({ status: 'active', scheduled_change: { action: 'cancel', effective_at: FUTURE_ISO } });
+        },
+        async cancelSubscription() {
+          throw Object.assign(new Error('Locked'), { status: 400, paddleCode: 'subscription_locked_pending_changes' });
+        },
+      },
+    }), { headers: { authorization: 'Bearer jwt_a' }, body: { subscription_id: SUB_A, effective_from: 'next_billing_period' } });
+
+    assert.equal(resAlreadyScheduled.status, 200);
+    assert.equal(resAlreadyScheduled.body.idempotent, true);
+    assert.equal(resAlreadyScheduled.body.already_scheduled, true);
+    assert.equal(db2.state.subscriptions.get(SUB_A).cancel_at_period_end, true);
+
+    // 3. Unrelated scheduled 'pause' change MUST NOT be cleared -> returns 409 SUBSCRIPTION_LOCKED_PENDING_CHANGES
+    let pauseCleared = false;
+    const resPauseProtected = await invokeHandler((r, s) => cancelModule.cancelUserSubscription(r, s, {
+      db: db2,
+      paddle: {
+        async getSubscription() {
+          return makeLiveSub({ status: 'active', scheduled_change: { action: 'pause', effective_at: FUTURE_ISO } });
+        },
+        async cancelSubscription() {
+          throw Object.assign(new Error('Locked'), { status: 400, paddleCode: 'subscription_locked_pending_changes' });
+        },
+        async updateSubscription() {
+          pauseCleared = true;
+          return makeLiveSub();
+        },
+      },
+    }), { headers: { authorization: 'Bearer jwt_a' }, body: { subscription_id: SUB_A, effective_from: 'immediately' } });
+
+    assert.equal(resPauseProtected.status, 409);
+    assert.equal(resPauseProtected.body.code, 'SUBSCRIPTION_LOCKED_PENDING_CHANGES');
+    assert.equal(pauseCleared, false);
+
+    // 4. Generic 409 without recognized paddleCode: resolves ONLY when refreshed state proves cancel succeeded; fails cleanly otherwise
+    let genericReads = 0;
+    const genericStillActive = await invokeHandler((r, s) => cancelModule.cancelUserSubscription(r, s, {
+      db: db2,
+      paddle: {
+        async getSubscription() {
+          genericReads += 1;
+          return makeLiveSub({ status: 'active', scheduled_change: null });
+        },
+        async cancelSubscription() {
+          throw Object.assign(new Error('Generic conflict'), { status: 409 });
+        },
+      },
+    }), { headers: { authorization: 'Bearer jwt_a' }, body: { subscription_id: SUB_A, effective_from: 'immediately' } });
+
+    assert.equal(genericStillActive.status, 502);
+    assert.equal(genericStillActive.body.code, 'PADDLE_UPSTREAM_ERROR');
+    assert.equal(genericReads, 2);
+
+    // 5. Generic 409 where refreshed Paddle state proves immediate cancel already succeeded -> resolves 200 idempotent
+    let genericDoneReads = 0;
+    const genericAlreadyCanceled = await invokeHandler((r, s) => cancelModule.cancelUserSubscription(r, s, {
+      db: db2,
+      paddle: {
+        async getSubscription() {
+          genericDoneReads += 1;
+          return genericDoneReads === 1
+            ? makeLiveSub({ status: 'active' })
+            : makeLiveSub({ status: 'canceled', current_billing_period: null, canceled_at: new Date().toISOString() });
+        },
+        async cancelSubscription() {
+          throw Object.assign(new Error('Already canceled conflict'), { status: 409 });
+        },
+      },
+    }), { headers: { authorization: 'Bearer jwt_a' }, body: { subscription_id: SUB_A, effective_from: 'immediately' } });
+
+    assert.equal(genericAlreadyCanceled.status, 200);
+    assert.equal(genericAlreadyCanceled.body.idempotent, true);
+    assert.equal(genericAlreadyCanceled.body.already_canceled, true);
+
+    // 6. Concurrent period-end cancel lands between initial read and immediate cancel -> reconciles scheduled cancel & completes immediate cancel
+    db2.state.subscriptions.set(SUB_A, {
+      id: SUB_A, user_id: USER_A, customer_id: CTM_A, status: 'active', billing_cycle: 'monthly', price_id: PRICE_MONTHLY, product_id: PROD_PRO,
+    });
+    let concEscalationState = makeLiveSub({ status: 'active', scheduled_change: null });
+    let escReads = 0;
+    let escCleared = false;
+    const resEscalated = await invokeHandler((r, s) => cancelModule.cancelUserSubscription(r, s, {
+      db: db2,
+      paddle: {
+        async getSubscription() {
+          escReads += 1;
+          if (escReads === 1) return makeLiveSub({ status: 'active', scheduled_change: null });
+          concEscalationState = makeLiveSub({ status: 'active', scheduled_change: { action: 'cancel', effective_at: FUTURE_ISO } });
+          return structuredClone(concEscalationState);
+        },
+        async cancelSubscription(_id, mode) {
+          assert.equal(mode, 'immediately');
+          if (!escCleared) {
+            throw Object.assign(new Error('Locked'), { status: 400, paddleCode: 'subscription_locked_pending_changes' });
+          }
+          return makeLiveSub({ status: 'canceled', current_billing_period: null, canceled_at: new Date().toISOString() });
+        },
+        async updateSubscription(_id, patch) {
+          assert.deepEqual(patch, { scheduled_change: null });
+          escCleared = true;
+          return makeLiveSub({ status: 'active', scheduled_change: null });
+        },
+      },
+    }), { headers: { authorization: 'Bearer jwt_a' }, body: { subscription_id: SUB_A, effective_from: 'immediately' } });
+
+    assert.equal(resEscalated.status, 200);
+    assert.equal(resEscalated.body.status, 'canceled');
+    assert.equal(escCleared, true);
+  });
+});
