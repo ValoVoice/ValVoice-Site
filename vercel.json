@@ -80,6 +80,10 @@
     {
       "source": "/guides/valorant-push-to-talk-guide",
       "destination": "/guides/valorant-push-to-talk-guide.html"
+    },
+    {
+      "source": "/guides/valorant-communication-restrictions",
+      "destination": "/guides/valorant-communication-restrictions.html"
     }
   ]
 }

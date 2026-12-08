@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Communication Restrictions: Voice &amp; Text Chat Bans | ValVoice</title>
+    <meta name="description" content="Learn how Valorant communication restrictions work based on Riot Games Support documentation: voice and text chat bans, durations, Competitive locks, account checks, and appeals.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/valorant-communication-restrictions">
+    <meta property="og:title" content="Valorant Communication Restrictions: Voice Chat and Text Chat Bans Explained">
+    <meta property="og:description" content="Learn how Valorant communication restrictions work based on Riot Games Support documentation: voice and text chat bans, durations, Competitive locks, account checks, and appeals.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/valorant-communication-restrictions">
+    <meta property="twitter:title" content="Valorant Communication Restrictions: Voice Chat and Text Chat Bans Explained">
+    <meta property="twitter:description" content="Learn how Valorant communication restrictions work based on Riot Games Support documentation: voice and text chat bans, durations, Competitive locks, account checks, and appeals.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/valorant-communication-restrictions">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Valorant Communication Restrictions: Voice Chat and Text Chat Bans Explained",
+          "description": "Learn how Valorant communication restrictions work based on Riot Games Support documentation: voice and text chat bans, durations, Competitive locks, account checks, and appeals.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/valorant-communication-restrictions"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Valorant Communication Restrictions",
+              "item": "https://valvoice.app/guides/valorant-communication-restrictions"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Can you play Competitive in Valorant with a restriction?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Depending on the penalty on your account, ranked access may be blocked. Riot's Teamplay Restriction blocks all standard queues except solo Deathmatch and custom games, and communication-restricted accounts have also been barred from Competitive matchmaking until the restriction expires."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How long do Valorant communication restrictions last?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Riot Games Support documents Comms Restriction durations of 1, 3, 7, 14, or 365 days depending on offense severity and account standing. Penalties do not always occur in strict order."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does Riot record Valorant voice chat to issue penalties?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Per Riot's Comms Restrictions and Audio Retention policy, voice audio files are preserved for at least 24 hours, extended to 7 days if reported, and kept for 2 years if a penalty is issued (all regions). Audio transcripts generated from reported or penalized interactions are kept for 2 years in most regions and 7 years in Brazil."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can Riot Support remove a communication restriction?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "You can submit a ticket through Riot Games Player Support if you believe a restriction was applied in error. Correctly applied penalties are upheld, and Riot holds account owners responsible for violations committed on their account."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        ::selection {
+            background: rgba(255, 70, 85, 0.35);
+            color: #ffffff;
+        }
+
+        .guide-shell {
+            padding: 120px 0 56px;
+            background: var(--valorant-darker);
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.72);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .guide-hero {
+            max-width: 78ch;
+            margin-bottom: 40px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guide-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .guide-lead {
+            font-size: 1.1rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(220px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .guide-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.03rem;
+            line-height: 1.75;
+        }
+
+        .guide-article section {
+            padding: 0;
+        }
+
+        .guide-article h2 {
+            font-size: clamp(1.65rem, 2.8vw, 2.1rem);
+            line-height: 1.22;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .guide-article h3 {
+            font-size: 1.2rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article p {
+            margin-bottom: 16px;
+        }
+
+        .guide-article ul,
+        .guide-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .guide-article ul {
+            list-style: disc;
+        }
+
+        .guide-article ol {
+            list-style: decimal;
+        }
+
+        .guide-article li {
+            margin-bottom: 10px;
+        }
+
+        .guide-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guide-article a:hover {
+            color: #ffffff;
+        }
+
+        .guide-article a:focus-visible,
+        .guide-breadcrumb a:focus-visible,
+        .guide-toc a:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .guide-article kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 6px;
+            vertical-align: baseline;
+        }
+
+        .guide-note {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 70, 85, 0.28);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .guide-note--neutral {
+            border-color: rgba(118, 136, 197, 0.32);
+        }
+
+        .guide-note-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .guide-note-icon {
+            color: #ff7a85;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .guide-note--neutral .guide-note-icon {
+            color: #9caae0;
+        }
+
+        .guide-note-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+        }
+
+        .guide-note p,
+        .guide-note ul {
+            font-size: 0.97rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-note p:last-child,
+        .guide-note ul:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.85);
+        }
+
+        .guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .guide-table th,
+        .guide-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .guide-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .guide-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .faq-list {
+            display: grid;
+            gap: 16px;
+            margin: 20px 0 28px;
+        }
+
+        .faq-item {
+            background: rgba(18, 25, 38, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 20px 24px;
+        }
+
+        .faq-item h3 {
+            margin-top: 0;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+
+        .faq-item p:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-resources {
+            margin-top: 28px;
+        }
+
+        .guide-resources h3 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 0.95rem;
+            color: rgba(248, 249, 250, 0.82);
+        }
+
+        .guide-resources-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .guide-resource-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 12px 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.94rem;
+            color: #f8f9fa !important;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .guide-resource-link:hover {
+            border-color: rgba(255, 70, 85, 0.45);
+            background: rgba(255, 70, 85, 0.08);
+            color: #ffffff !important;
+        }
+
+        .guide-resource-link:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+        }
+
+        .guide-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .guide-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .guide-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guide-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.78);
+            transition: color 0.2s ease;
+        }
+
+        .guide-toc a:hover,
+        .guide-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        .guide-next-box {
+            margin-top: 32px;
+            padding: 28px 30px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .guide-next-box h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.45rem;
+            color: #ffffff;
+        }
+
+        .guide-next-box p {
+            margin-bottom: 14px;
+            max-width: 64ch;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-next-box p:last-of-type {
+            margin-bottom: 0;
+        }
+
+        .guide-next-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 22px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 28px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            text-decoration: none !important;
+            color: #ffffff !important;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 15px, 15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn-chamfer-primary,
+            .btn-chamfer-secondary,
+            .guide-resource-link,
+            .guide-toc a {
+                transition: none;
+            }
+        }
+
+        @media (max-width: 960px) {
+            .guide-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .guide-toc {
+                position: static;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .guide-resources-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guide-shell {
+                padding: 104px 0 44px;
+            }
+
+            .guide-note,
+            .faq-item {
+                padding: 18px;
+            }
+
+            .guide-next-box {
+                padding: 22px 20px;
+            }
+
+            .guide-next-actions {
+                flex-direction: column;
+            }
+
+            .guide-next-actions .btn-chamfer-primary,
+            .guide-next-actions .btn-chamfer-secondary {
+                width: 100%;
+                text-align: center;
+            }
+
+            .guide-table th,
+            .guide-table td {
+                padding: 10px 12px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Valorant Communication Restrictions</span>
+            </nav>
+
+            <div class="guide-hero">
+                <h1>Valorant Communication Restrictions: Voice Chat and Text Chat Bans Explained</h1>
+                <p class="guide-lead">A Valorant communication restriction is an account penalty issued by Riot Games when voice or text chat violates the Riot Games Community Pact. This guide explains what triggers Comms Restrictions, how they differ from Teamplay Restrictions and Game Bans, Riot's documented durations, how to check your account standing, and how appeals work.</p>
+            </div>
+
+            <div class="guide-layout">
+                <article class="guide-article">
+                    <section id="what-is-restriction">
+                        <h2>What a Valorant communication restriction is</h2>
+                        <p>In Riot Games Support documentation, a communication restriction is officially called a <strong>Comms Restriction</strong>. It is an account-level penalty that disables your ability to use <strong>voice chat</strong> and <strong>text chat</strong> in Valorant for a set duration.</p>
+                        <p>Along with disabling voice and text chat, Riot's <a href="https://support.riotgames.com/en-us/valorant/penalties/comms-restrictions-and-audio-retention" target="_blank" rel="noopener noreferrer">Comms Restrictions and Audio Retention</a> policy states that you are denied <strong>XP and AP</strong> for the match that resulted in the penalty. Depending on the active penalty and current queue rules, restricted accounts may also be blocked from queuing Competitive or team modes until the timer expires.</p>
+                        <p>If your voice chat stopped working without any penalty notice, the cause is usually a local audio or network issue rather than an account restriction. In that case, follow our <a href="/guides/valorant-voice-chat-not-working">Valorant voice chat troubleshooting guide</a> instead.</p>
+                    </section>
+
+                    <section id="why-restricted">
+                        <h2>Why players receive communication restrictions</h2>
+                        <p>Riot Games monitors in-game text chat and spoken voice communications through automated detection systems and player reports. According to <a href="https://support.riotgames.com/en-us/valorant/penalties/comms-restrictions-and-audio-retention" target="_blank" rel="noopener noreferrer">Riot Games VALORANT Support</a>, Comms Restrictions are issued for violating the Riot Games Community Pact, including:</p>
+                        <ul>
+                            <li><strong>Insults, threats, or harassment:</strong> Hostile, threatening, or offensive remarks aimed at teammates or opponents.</li>
+                            <li><strong>Abusive language toward players:</strong> Abuse directed at players based on their performance or other factors.</li>
+                            <li><strong>Hate speech or discrimination:</strong> Slurs or derogatory remarks targeting race, ethnicity, religion, ability, sexual orientation, or gender identity.</li>
+                        </ul>
+
+                        <div class="guide-note guide-note--neutral">
+                            <div class="guide-note-header">
+                                <i class="fas fa-info-circle guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">How Riot retains voice audio and transcripts</div>
+                            </div>
+                            <p>Per Riot's <a href="https://support.riotgames.com/en-us/valorant/penalties/comms-restrictions-and-audio-retention" target="_blank" rel="noopener noreferrer">Comms Restrictions and Audio Retention</a> policy, <strong>audio files</strong> are preserved for at least <strong>24 hours</strong> regardless of reports, extended to <strong>7 days</strong> if reported (all regions), and kept for <strong>2 years</strong> if a penalty is issued (all regions, including Brazil).</p>
+                            <p><strong>Audio transcripts</strong> are generated only when an interaction is reported or triggers a penalty. When a manual or automated report occurs, transcripts are retained for <strong>2 years</strong> in NA, LATAM, EU, EMEA, and Other regions, and for <strong>7 years</strong> in <strong>Brazil (BR)</strong> due to local regulations.</p>
+                        </div>
+                    </section>
+
+                    <section id="restriction-types">
+                        <h2>Comms Restrictions, Teamplay Restrictions, and Game Bans</h2>
+                        <p>Players often search separately for "voice chat ban" and "text chat ban," but Riot's penalty table groups both under <strong>Comms Restrictions</strong>. It is important to distinguish Comms Restrictions from Teamplay Restrictions and full Game Bans, which affect different features and carry different durations depending on whether the trigger was communication abuse or match-conduct offenses (AFK, queue dodging, boosting, or friendly fire).</p>
+
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Penalty type</th>
+                                        <th>Documented triggers</th>
+                                        <th>What is restricted</th>
+                                        <th>Documented durations</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Comms Restriction</strong></td>
+                                        <td>Offensive, abusive, or discriminatory text or voice chat</td>
+                                        <td>Voice chat and text chat disabled in Valorant; XP/AP denied for the offending match</td>
+                                        <td>1, 3, 7, 14, or 365 days</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Teamplay Restriction</strong></td>
+                                        <td>Repeated comms offenses or AFK, queue dodging, and friendly fire</td>
+                                        <td>Blocked from all game types except single-player Deathmatch and custom games</td>
+                                        <td>1, 3, 7, 14, or 365 days (comms); 3 to 365 days (AFK/dodge FAQ)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>VALORANT Game Ban</strong></td>
+                                        <td>Continued offensive language after a chat restriction, or severe/chronic AFK, dodging, or cheating</td>
+                                        <td>Unable to play Valorant on the penalized account</td>
+                                        <td>1, 3, 7, 14, or 365 days, may differ per region (comms); 7 days to permanent (AFK/dodge FAQ)</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p>Riot notes in <a href="https://support.riotgames.com/en-us/valorant/penalties/comms-restrictions-and-audio-retention" target="_blank" rel="noopener noreferrer">Comms Restrictions and Audio Retention</a> that comms-related Game Bans only occur after an account has already received a chat restriction and continues to use offensive language, whereas <a href="https://support.riotgames.com/en-us/valorant/penalties/penalties-and-bans-faq" target="_blank" rel="noopener noreferrer">Penalties and Bans FAQ</a> covers AFK, queue-dodge, boosting, and friendly-fire escalations.</p>
+                    </section>
+
+                    <section id="what-happens">
+                        <h2>What happens to communication features during a restriction</h2>
+                        <p>While a Comms Restriction is active on your account, Riot limits communication and match progression as follows:</p>
+                        <ul>
+                            <li><strong>Voice chat is disabled:</strong> You cannot transmit audio in Team Voice Chat or Party Voice Chat.</li>
+                            <li><strong>Text chat is disabled:</strong> You cannot send typed messages in Valorant text chat channels.</li>
+                            <li><strong>XP/AP denial:</strong> You receive no XP or AP for the match that resulted in the penalty.</li>
+                            <li><strong>Queue eligibility:</strong> If a <strong>Teamplay Restriction</strong> is active, you are limited to single-player Deathmatch and custom games. Communication-restricted accounts have also been barred from Competitive matchmaking until the restriction expires, though exact queue rules depend on the penalty applied.</li>
+                            <li><strong>Non-chat map signals remain separate:</strong> Map pings and built-in tactical radio commands are separate from free-form voice and text chat.</li>
+                        </ul>
+                        <p>In normal matches without restrictions, players who want teammates to hear typed callouts without speaking into a mic can read our <a href="/guides/how-to-communicate-in-valorant-without-a-mic">guide to communicating in Valorant without a mic</a>.</p>
+                    </section>
+
+                    <section id="durations">
+                        <h2>Riot's documented restriction durations</h2>
+                        <p>In Riot's <a href="https://support.riotgames.com/en-us/valorant/penalties/comms-restrictions-and-audio-retention" target="_blank" rel="noopener noreferrer">Comms Restrictions and Audio Retention</a> table, a Comms Restriction lasts <strong>1, 3, 7, 14, or 365 days</strong>, and a comms-related Game Ban lasts <strong>1, 3, 7, 14, or 365 days (durations may differ per region)</strong>.</p>
+                        <p>Riot explicitly states that penalties are based on both the <strong>severity of the offense</strong> and the <strong>current standing of the penalized account</strong>, so they <strong>may not occur in order</strong>. A 1-day voice or chat restriction can potentially escalate to a multi-day Teamplay Restriction or Game Ban if offensive behavior continues.</p>
+                    </section>
+
+                    <section id="check-restriction">
+                        <h2>How to check whether your account has a restriction</h2>
+                        <p>Before assuming a headset or Windows problem, confirm whether Riot placed a penalty on your account:</p>
+                        <ol>
+                            <li><strong>Check the Valorant client:</strong> Look for an in-client penalty notification or timer, a disabled voice/text chat bar, or a queue lock message showing when a restriction expires.</li>
+                            <li><strong>Check Riot Support:</strong> Visit <a href="https://support.riotgames.com/en-us/riot/bans-and-reports" target="_blank" rel="noopener noreferrer">Riot Games Bans and Reports</a> and sign in to your Riot account to access support tools or submit a ticket if your restriction details are unclear.</li>
+                            <li><strong>Rule out local audio issues:</strong> If your account shows no restriction notice and queues are unlocked, verify your microphone keybinds in our <a href="/guides/valorant-push-to-talk-guide">Valorant Push-to-Talk guide</a> or run the Loopback Test in our <a href="/guides/valorant-voice-chat-not-working">voice chat troubleshooting guide</a>.</li>
+                        </ol>
+                    </section>
+
+                    <section id="avoid-penalties">
+                        <h2>How to avoid disruptive or abusive communication</h2>
+                        <p>Because automated voice and text evaluation reviews reported interactions regardless of who started an argument, preventative habits protect your account standing:</p>
+                        <ul>
+                            <li><strong>Mute immediately instead of arguing:</strong> Press <kbd>Esc</kbd> in a match and mute abusive teammates' voice and text chat rather than replying in kind.</li>
+                            <li><strong>Keep callouts factual:</strong> Stick to agent positions, damage, utility, and economy rather than commenting on a teammate's aim or mistakes.</li>
+                            <li><strong>Use Push-to-Talk in Team chat:</strong> Avoid broadcasting background frustration by keeping Team Voice on Push-to-Talk and releasing the key between callouts.</li>
+                            <li><strong>Never share your Riot account:</strong> Riot holds the account owner responsible for any chat or voice violations committed while someone else is playing on the account.</li>
+                        </ul>
+                    </section>
+
+                    <section id="appeals">
+                        <h2>How to appeal or contact Riot Support</h2>
+                        <p>If you believe a Comms Restriction or ban was applied in error, you can request a review directly through Riot Games:</p>
+                        <ol>
+                            <li>Open the <a href="https://support.riotgames.com/hc/en-us/requests/new" target="_blank" rel="noopener noreferrer">Riot Support ticket submission page</a> and sign in with the restricted Riot account.</li>
+                            <li>Choose the request category for account penalties, bans, or restrictions.</li>
+                            <li>Describe the match or situation clearly and attach any relevant screenshots or error notices.</li>
+                        </ol>
+
+                        <div class="guide-note">
+                            <div class="guide-note-header">
+                                <i class="fas fa-shield-alt guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">What Riot Support states about appeals</div>
+                            </div>
+                            <p>Riot Games Support states that <strong>correctly applied restrictions will not be lifted</strong>, and penalties incurred while someone else used your account are upheld. Submitting a ticket only helps when a penalty was issued by mistake; there is no guaranteed way to overturn a confirmed violation.</p>
+                        </div>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently asked questions</h2>
+                        <div class="faq-list">
+                            <div class="faq-item">
+                                <h3>Can you play Competitive in Valorant with a restriction?</h3>
+                                <p>Depending on the penalty on your account, ranked access may be blocked. Riot's Teamplay Restriction blocks all standard queues except solo Deathmatch and custom games, and communication-restricted accounts have also been barred from Competitive matchmaking until the restriction expires.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>How long do Valorant communication restrictions last?</h3>
+                                <p>Riot Games Support documents Comms Restriction durations of 1, 3, 7, 14, or 365 days depending on offense severity and account standing. Penalties do not always occur in strict order.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>Does Riot record Valorant voice chat to issue penalties?</h3>
+                                <p>Per Riot's Comms Restrictions and Audio Retention policy, voice audio files are preserved for at least 24 hours, extended to 7 days if reported, and kept for 2 years if a penalty is issued (all regions). Audio transcripts generated from reported or penalized interactions are kept for 2 years in most regions and 7 years in Brazil.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>Can Riot Support remove a communication restriction?</h3>
+                                <p>You can submit a ticket through Riot Games Player Support if you believe a restriction was applied in error. Correctly applied penalties are upheld, and Riot holds account owners responsible for violations committed on their account.</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="guide-resources">
+                        <h3>Related Valorant communication guides</h3>
+                        <div class="guide-resources-grid">
+                            <a href="/guides/valorant-voice-chat-not-working" class="guide-resource-link">Voice Chat Troubleshooting Guide</a>
+                            <a href="/guides/valorant-push-to-talk-guide" class="guide-resource-link">Push-to-Talk Setup Guide</a>
+                            <a href="/guides/how-to-communicate-in-valorant-without-a-mic" class="guide-resource-link">Communicating Without a Mic</a>
+                            <a href="/guides/valorant-text-to-speech-how-it-works" class="guide-resource-link">How Valorant Text-to-Speech Works</a>
+                        </div>
+                    </div>
+
+                    <div class="guide-next-box" id="valvoice-note">
+                        <h2>How ValVoice fits into normal match communication</h2>
+                        <p>For players whose accounts are in good standing and who prefer typing instead of speaking on a microphone, <a href="/">ValVoice</a> is a Windows desktop application that converts Valorant in-game text chat into spoken voice using local screen OCR and speech synthesis.</p>
+                        <p><strong>Important limitation:</strong> ValVoice does not remove communication restrictions, bypass Riot penalties, restore restricted voice or text chat functionality, or guarantee account safety. Because it reads your in-game chat box and routes audio into Valorant's voice input, it only operates when Valorant's chat and voice features are active and unrestricted.</p>
+                        <div class="guide-next-actions">
+                            <a href="/guides/valorant-text-to-speech-how-it-works" class="btn-chamfer-primary">Learn How TTS Works</a>
+                            <a href="/faq.html" class="btn-chamfer-secondary">Read ValVoice FAQ</a>
+                        </div>
+                    </div>
+                </article>
+
+                <aside class="guide-toc" aria-label="On this page">
+                    <div class="guide-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#what-is-restriction">1. What a restriction is</a></li>
+                        <li><a href="#why-restricted">2. Why restrictions happen</a></li>
+                        <li><a href="#restriction-types">3. Comms vs. Teamplay vs. Game Bans</a></li>
+                        <li><a href="#what-happens">4. What is disabled during a ban</a></li>
+                        <li><a href="#durations">5. Documented durations</a></li>
+                        <li><a href="#check-restriction">6. How to check account standing</a></li>
+                        <li><a href="#avoid-penalties">7. Avoiding disruptive comms</a></li>
+                        <li><a href="#appeals">8. Appealing to Riot Support</a></li>
+                        <li><a href="#faq">9. Frequently asked questions</a></li>
+                        <li><a href="#valvoice-note">10. ValVoice scope and limits</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>

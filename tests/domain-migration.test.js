@@ -61,6 +61,7 @@ describe('1. HTML Canonical & Metadata Migration', () => {
     { file: 'guides/valorant-text-to-speech-how-it-works.html', expectedPath: '/guides/valorant-text-to-speech-how-it-works' },
     { file: 'guides/valorant-voice-chat-not-working.html', expectedPath: '/guides/valorant-voice-chat-not-working' },
     { file: 'guides/valorant-push-to-talk-guide.html', expectedPath: '/guides/valorant-push-to-talk-guide' },
+    { file: 'guides/valorant-communication-restrictions.html', expectedPath: '/guides/valorant-communication-restrictions' },
   ];
 
   for (const { file, expectedPath } of htmlFiles) {
@@ -490,6 +491,7 @@ describe('14. Public URL & Metadata Consistency Regressions', () => {
     'guides/valorant-text-to-speech-how-it-works.html',
     'guides/valorant-voice-chat-not-working.html',
     'guides/valorant-push-to-talk-guide.html',
+    'guides/valorant-communication-restrictions.html',
   ];
 
   const htmlWithFooterAndDiscord = [...indexedHtmlPages, 'account.html'];
