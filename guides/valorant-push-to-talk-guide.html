@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Push-to-Talk: Setup, Settings and Common Problems | ValVoice</title>
+    <meta name="description" content="Step-by-step guide to enabling and configuring push-to-talk in Valorant, choosing comfortable keybinds, fixing Windows mic permissions, and solving key-press issues.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/valorant-push-to-talk-guide">
+    <meta property="og:title" content="Valorant Push-to-Talk: Setup, Settings and Common Problems">
+    <meta property="og:description" content="Step-by-step guide to enabling and configuring push-to-talk in Valorant, choosing comfortable keybinds, fixing Windows mic permissions, and solving key-press issues.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/valorant-push-to-talk-guide">
+    <meta property="twitter:title" content="Valorant Push-to-Talk: Setup, Settings and Common Problems">
+    <meta property="twitter:description" content="Step-by-step guide to enabling and configuring push-to-talk in Valorant, choosing comfortable keybinds, fixing Windows mic permissions, and solving key-press issues.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/valorant-push-to-talk-guide">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Valorant Push-to-Talk: Setup, Settings and Common Problems",
+          "description": "Step-by-step guide to enabling and configuring push-to-talk in Valorant, choosing comfortable keybinds, fixing Windows mic permissions, and solving key-press issues.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/valorant-push-to-talk-guide"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Valorant Push-to-Talk Guide",
+              "item": "https://valvoice.app/guides/valorant-push-to-talk-guide"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Can you use open mic for Team Voice Chat in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Valorant restricts Team Voice Chat to Push-to-Talk only. Only Party Voice Chat lets you switch between Push-to-Talk and Automatic (voice-activated open mic)."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What are the default Push-to-Talk keys in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "By default, Team Voice Chat Push-to-Talk is bound to V and Party Voice Chat Push-to-Talk is bound to U. You can rebind both under Settings > Controls > Communication."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Why does my Push-to-Talk key work in Discord but not in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "When Discord detects your key but Valorant does not, the cause is usually a background overlay or utility hooking keyboard input (such as NZXT CAM), mismatched Administrator privileges between apps, or pressing the Party Voice key instead of Team Voice."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What is the best Push-to-Talk key in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "A mouse side button (MB4 or MB5) is the most popular choice because it leaves your left-hand movement fingers free on W, A, S, and D. On a standard mouse without side buttons, Left Alt or Caps Lock are common alternatives."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do I test my Push-to-Talk microphone in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Open Settings > Audio > Voice Chat and turn on Loopback Test. Speak into your microphone to hear your own voice played back through your selected Output Device."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        .ptt-shell {
+            padding: 120px 0 64px;
+            background: var(--valorant-darker);
+        }
+
+        .ptt-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.65);
+            margin-bottom: 24px;
+        }
+
+        .ptt-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .ptt-hero {
+            max-width: 76ch;
+            margin-bottom: 32px;
+        }
+
+        .ptt-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .ptt-lead {
+            font-size: 1.1rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .ptt-quickref {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            margin: 28px 0 44px;
+            padding-bottom: 32px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .ptt-quickref-item {
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 16px 20px;
+        }
+
+        .ptt-quickref-label {
+            font-size: 0.85rem;
+            color: rgba(248, 249, 250, 0.68);
+            margin-bottom: 6px;
+        }
+
+        .ptt-quickref-value {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .ptt-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(230px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .ptt-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.02rem;
+            line-height: 1.75;
+        }
+
+        .ptt-article section {
+            padding: 0;
+        }
+
+        .ptt-article h2 {
+            font-size: clamp(1.45rem, 2.5vw, 1.85rem);
+            line-height: 1.25;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .ptt-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .ptt-article h3 {
+            font-size: 1.18rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+        }
+
+        .ptt-article p {
+            margin-bottom: 16px;
+        }
+
+        .ptt-article ul,
+        .ptt-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .ptt-article ul {
+            list-style: disc;
+        }
+
+        .ptt-article ol {
+            list-style: decimal;
+        }
+
+        .ptt-article li {
+            margin-bottom: 10px;
+        }
+
+        .ptt-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .ptt-article a:hover {
+            color: #ffffff;
+        }
+
+        .ptt-article a:focus-visible,
+        .ptt-breadcrumb a:focus-visible,
+        .ptt-toc a:focus-visible,
+        .ptt-faq-item summary:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .ptt-article kbd,
+        .ptt-quickref kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 6px;
+            vertical-align: baseline;
+        }
+
+        .ptt-steps {
+            list-style: none !important;
+            margin: 20px 0 28px !important;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            counter-reset: ptt-step;
+        }
+
+        .ptt-steps li {
+            counter-increment: ptt-step;
+            position: relative;
+            padding: 16px 20px 16px 56px;
+            margin-bottom: 0;
+            background: rgba(18, 25, 38, 0.52);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+        }
+
+        .ptt-steps li::before {
+            content: counter(ptt-step);
+            position: absolute;
+            left: 16px;
+            top: 16px;
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: rgba(255, 70, 85, 0.16);
+            border: 1px solid rgba(255, 70, 85, 0.4);
+            color: #ffd6da;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .ptt-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.9);
+        }
+
+        .ptt-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+        }
+
+        .ptt-table th,
+        .ptt-table td {
+            padding: 13px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .ptt-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .ptt-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .ptt-callout {
+            background: rgba(18, 25, 38, 0.65);
+            border: 1px solid rgba(118, 136, 197, 0.32);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .ptt-callout-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+            margin-bottom: 8px;
+        }
+
+        .ptt-callout p {
+            font-size: 0.96rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+            margin-bottom: 0;
+        }
+
+        .ptt-faq-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin: 20px 0 32px;
+        }
+
+        .ptt-faq-item {
+            background: rgba(18, 25, 38, 0.56);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .ptt-faq-item summary {
+            cursor: pointer;
+            padding: 16px 20px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 1.03rem;
+            color: #ffffff;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .ptt-faq-item summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .ptt-faq-item summary::after {
+            content: '+';
+            font-size: 1.2rem;
+            color: #ff7a85;
+            flex-shrink: 0;
+        }
+
+        .ptt-faq-item[open] summary::after {
+            content: '−';
+        }
+
+        .ptt-faq-body {
+            padding: 0 20px 18px;
+            color: rgba(248, 249, 250, 0.86);
+            font-size: 0.96rem;
+            line-height: 1.65;
+        }
+
+        .ptt-faq-body p:last-child {
+            margin-bottom: 0;
+        }
+
+        .ptt-subtle-note {
+            margin-top: 36px;
+            padding: 22px 24px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .ptt-subtle-note h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.25rem;
+            color: #ffffff;
+        }
+
+        .ptt-subtle-note p {
+            font-size: 0.96rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .ptt-subtle-note p:last-child {
+            margin-bottom: 0;
+        }
+
+        .ptt-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .ptt-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .ptt-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .ptt-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.74);
+            transition: color 0.2s ease;
+        }
+
+        .ptt-toc a:hover,
+        .ptt-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        @media (max-width: 960px) {
+            .ptt-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .ptt-toc {
+                position: static;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .ptt-quickref {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .ptt-shell {
+                padding: 104px 0 48px;
+            }
+
+            .ptt-steps li {
+                padding: 14px 16px 14px 50px;
+            }
+
+            .ptt-steps li::before {
+                left: 14px;
+                top: 14px;
+            }
+
+            .ptt-table th,
+            .ptt-table td {
+                padding: 10px 12px;
+            }
+
+            .ptt-callout,
+            .ptt-subtle-note {
+                padding: 18px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="ptt-shell">
+        <div class="container">
+            <nav class="ptt-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span>Guides</span>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Valorant Push-to-Talk Guide</span>
+            </nav>
+
+            <div class="ptt-hero">
+                <h1>Valorant Push-to-Talk: Setup, Settings and Common Problems</h1>
+                <p class="ptt-lead">Configure Team and Party voice controls, pick a key binding that never interferes with your movement, verify Windows microphone permissions, and fix keys that fail to activate voice chat.</p>
+            </div>
+
+            <div class="ptt-quickref" aria-label="Default Valorant push-to-talk settings">
+                <div class="ptt-quickref-item">
+                    <div class="ptt-quickref-label">Team Voice Chat</div>
+                    <div class="ptt-quickref-value"><kbd>V</kbd> Push-to-Talk only</div>
+                </div>
+                <div class="ptt-quickref-item">
+                    <div class="ptt-quickref-label">Party Voice Chat</div>
+                    <div class="ptt-quickref-value"><kbd>U</kbd> Push-to-Talk or Auto</div>
+                </div>
+                <div class="ptt-quickref-item">
+                    <div class="ptt-quickref-label">Settings Menu</div>
+                    <div class="ptt-quickref-value">Audio &gt; Voice Chat</div>
+                </div>
+            </div>
+
+            <div class="ptt-layout">
+                <article class="ptt-article">
+                    <section id="what-is-ptt">
+                        <h2>What Push-to-Talk Is and How It Compares to Open Mic</h2>
+                        <p>Push-to-Talk (PTT) keeps your microphone muted until you press and hold an assigned key or mouse button. While you hold the key, Valorant transmits your voice to the selected channel; when you release it, transmission stops immediately.</p>
+                        <p>Valorant separates voice communication into two independent channels with different rules. <strong>Team Voice Chat</strong> connects you with everyone on your match roster and only works with Push-to-Talk. <strong>Party Voice Chat</strong> connects only the friends in your pre-made lobby and lets you choose between Push-to-Talk and <strong>Automatic</strong> (voice-activated open mic).</p>
+
+                        <div class="ptt-table-wrap">
+                            <table class="ptt-table">
+                                <thead>
+                                    <tr>
+                                        <th>Feature</th>
+                                        <th>Push-to-Talk (PTT)</th>
+                                        <th>Automatic (Open Mic)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Available channels</td>
+                                        <td>Team Voice Chat and Party Voice Chat</td>
+                                        <td>Party Voice Chat only</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Default keybind</td>
+                                        <td><kbd>V</kbd> (Team) and <kbd>U</kbd> (Party)</td>
+                                        <td>None (triggered by voice threshold)</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Background noise control</td>
+                                        <td>High, mic only opens when you hold the key</td>
+                                        <td>Low, keyboard clicks and room noise can bleed through</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Accidental hot-mic risk</td>
+                                        <td>Minimal</td>
+                                        <td>Moderate if threshold is set too sensitive</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Best fit</td>
+                                        <td>Competitive solo/duo queues and noisy rooms</td>
+                                        <td>Quiet rooms with a trusted pre-made party</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="enable-ptt">
+                        <h2>How to Enable and Configure Push-to-Talk in Valorant</h2>
+                        <p>Both Team and Party channels are enabled by default on a fresh install, but you should confirm your active channel toggles, volume sliders, and key bindings before queueing into a match.</p>
+
+                        <ol class="ptt-steps">
+                            <li>Open the settings menu by clicking the gear icon in the top-right corner of the Valorant lobby, or press <kbd>Esc</kbd> during a match.</li>
+                            <li>Select <strong>Audio</strong> at the top, then click the <strong>Voice Chat</strong> tab.</li>
+                            <li>Confirm <strong>Team Voice Chat</strong> is set to <strong>On</strong>. If you queue with friends, set <strong>Party Voice Chat</strong> to <strong>On</strong> and choose <strong>Push-to-Talk</strong> (or <strong>Automatic</strong> if you prefer open mic within your party).</li>
+                            <li>Set <strong>Voice Chat Mic Volume</strong> and <strong>Team Voice Volume</strong> / <strong>Party Voice Volume</strong> to comfortable levels so your callouts stay clear without drowning out footsteps.</li>
+                            <li>Switch to <strong>Settings &gt; Controls &gt; Communication</strong> (or click the key-binding shortcut inside Voice Chat) to view or rebind <strong>Party Voice Chat</strong> and <strong>Team Voice Chat</strong> Push-to-Talk keys.</li>
+                        </ol>
+
+                        <div class="ptt-callout">
+                            <div class="ptt-callout-title">Team vs. Party key separation</div>
+                            <p>Holding your Team PTT key broadcasts to both random teammates and party members in the match. Holding your Party PTT key only broadcasts to your pre-made party. Knowing which key you are pressing prevents accidental callouts to the wrong group.</p>
+                        </div>
+                    </section>
+
+                    <section id="key-bindings">
+                        <h2>Choosing a Comfortable Key Binding Without Control Conflicts</h2>
+                        <p>Valorant's default <kbd>V</kbd> key works for casual play, but reaching <kbd>V</kbd> with your thumb or index finger can pull your fingers off movement keys during a gunfight. Default <kbd>U</kbd> for Party Voice sits even further across the keyboard.</p>
+                        <p>A good Push-to-Talk bind lets you strafe (<kbd>A</kbd> / <kbd>D</kbd>), counter-strafe, and aim while speaking. Compare these common layouts against your current ability and movement binds:</p>
+
+                        <div class="ptt-table-wrap">
+                            <table class="ptt-table">
+                                <thead>
+                                    <tr>
+                                        <th>Key Binding</th>
+                                        <th>Finger Used</th>
+                                        <th>Movement Impact</th>
+                                        <th>Conflicts to Check</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Mouse Side Button (<kbd>MB4</kbd> or <kbd>MB5</kbd>)</td>
+                                        <td>Right thumb</td>
+                                        <td>None on left-hand WASD</td>
+                                        <td>Slight grip shift if you press too hard while tracking</td>
+                                    </tr>
+                                    <tr>
+                                        <td><kbd>Left Alt</kbd></td>
+                                        <td>Left thumb</td>
+                                        <td>None on WASD; shares thumb with <kbd>Space</kbd></td>
+                                        <td>Avoid accidentally hitting <kbd>Alt</kbd> + <kbd>Tab</kbd> when checking scoreboard</td>
+                                    </tr>
+                                    <tr>
+                                        <td><kbd>Caps Lock</kbd></td>
+                                        <td>Left pinky</td>
+                                        <td>Minimal; close to <kbd>Left Shift</kbd> walk</td>
+                                        <td>Toggles uppercase when typing in text chat</td>
+                                    </tr>
+                                    <tr>
+                                        <td><kbd>V</kbd> (Default Team)</td>
+                                        <td>Left thumb or index</td>
+                                        <td>Pulls thumb from <kbd>Space</kbd> or index from <kbd>D</kbd></td>
+                                        <td>Close to <kbd>C</kbd> (default Ability 3) and <kbd>B</kbd> (Buy Menu)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><kbd>T</kbd> or <kbd>G</kbd> (Party / Secondary)</td>
+                                        <td>Left index</td>
+                                        <td>Briefly pulls index off <kbd>D</kbd></td>
+                                        <td>Default <kbd>T</kbd> is Spray and <kbd>G</kbd> is Drop Weapon</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <h3>How to avoid control conflicts</h3>
+                        <ul>
+                            <li><strong>Keep movement and crouch clear:</strong> Never bind Push-to-Talk to a key you hold simultaneously with <kbd>Left Shift</kbd> (Walk) or <kbd>Left Ctrl</kbd> (Crouch) using the same finger.</li>
+                            <li><strong>Separate pings from voice:</strong> Leave <kbd>Z</kbd> (Ping) and <kbd>.</kbd> / <kbd>,</kbd> (Radio Commands) on distinct keys so you can ping an angle without opening your mic.</li>
+                            <li><strong>Test in the Range first:</strong> After rebinding, jump into the Practice Range and practice strafing left and right while holding your new PTT key to confirm your aim and movement stay steady.</li>
+                        </ul>
+                    </section>
+
+                    <section id="windows-mic-setup">
+                        <h2>Microphone Input and Windows Device Configuration</h2>
+                        <p>Even with the right keybind, Valorant cannot transmit audio if it is listening to the wrong recording device or if Windows blocks desktop app microphone access.</p>
+
+                        <h3>1. Lock your explicit Input Device in Valorant</h3>
+                        <p>Under <strong>Settings &gt; Audio &gt; Voice Chat</strong>, open the <strong>Input Device</strong> dropdown and pick your actual headset or USB microphone by name rather than leaving it on <strong>Default System Device</strong>. Set <strong>Output Device</strong> to your headphones. Next, turn on <strong>Loopback Test</strong> and speak while holding your PTT key (or directly into the mic) to verify you hear your own voice clearly.</p>
+
+                        <h3>2. Verify Windows Sound Input and Privacy Permissions</h3>
+                        <ol class="ptt-steps">
+                            <li>In Windows 11, open <strong>Start &gt; Settings &gt; System &gt; Sound</strong>. Under <strong>Input</strong>, select your microphone and click <strong>Start test</strong> to confirm Windows registers your voice level. (In Windows 10, check <strong>Settings &gt; System &gt; Sound &gt; Input</strong> and speak into the mic to watch the test bar move.)</li>
+                            <li>Open <strong>Start &gt; Settings &gt; Privacy &amp; security &gt; Microphone</strong> (in Windows 10: <strong>Settings &gt; Privacy &gt; Microphone</strong>).</li>
+                            <li>Turn <strong>On</strong> <strong>Microphone access</strong>, <strong>Let apps access your microphone</strong>, and <strong>Let desktop apps access your microphone</strong> so Valorant can read your mic input.</li>
+                        </ol>
+
+                        <p>For official platform reference, check <a href="https://support.riotgames.com/en-us/valorant/" target="_blank" rel="noopener noreferrer">Riot Games VALORANT Support</a> for game voice controls and <a href="https://support.microsoft.com/en-us/windows/privacy/turn-on-app-permissions-for-your-microphone-in-windows" target="_blank" rel="noopener noreferrer">Microsoft Support's Windows microphone permissions guide</a> for OS-level privacy steps.</p>
+                    </section>
+
+                    <section id="troubleshooting-ptt">
+                        <h2>Common Push-to-Talk Problems and Key-Press Fixes</h2>
+                        <p>If your microphone works in other apps but Push-to-Talk fails inside Valorant, work through the specific PTT checks below before reinstalling audio drivers.</p>
+
+                        <div class="ptt-table-wrap">
+                            <table class="ptt-table">
+                                <thead>
+                                    <tr>
+                                        <th>Symptom</th>
+                                        <th>Likely Cause</th>
+                                        <th>How to Fix It</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Pressing the PTT key shows no speaker icon in-game</td>
+                                        <td>Background overlay or hardware utility intercepting keyboard hooks, or mismatched Admin rights</td>
+                                        <td>Close utilities like NZXT CAM or disable third-party overlays (Discord, GeForce Experience, RivaTuner) to test. Ensure Discord and Valorant run at the same privilege level, or test binding PTT to <kbd>MB4</kbd>/<kbd>MB5</kbd>.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Loopback Test works, but teammates do not hear you</td>
+                                        <td>Pressing Party PTT (<kbd>U</kbd>) instead of Team PTT (<kbd>V</kbd>), or Team Voice Chat disabled</td>
+                                        <td>Confirm <strong>Team Voice Chat</strong> is <strong>On</strong> in Voice Chat settings and verify you are holding the Team PTT bind, not the Party bind.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>First or last words of your callout cut off</td>
+                                        <td>Releasing the PTT key too early or speaking before pressing it</td>
+                                        <td>Press and hold the PTT key a beat before speaking, and hold it briefly until you finish your last word.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>PTT stops working after plugging in a webcam or controller</td>
+                                        <td>Windows switched the default recording device to the new hardware</td>
+                                        <td>Set Valorant's <strong>Input Device</strong> explicitly to your headset/mic instead of Default System Device, and re-check Windows Sound Input.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Speaker icon flashes, but no audio comes through</td>
+                                        <td>Physical inline mute switch, flip-to-mute boom mic, or wrong mic volume</td>
+                                        <td>Check your headset cable mute toggle and boom position, then raise <strong>Voice Chat Mic Volume</strong> in Valorant.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <p>For broader voice chat outages or microphone issues outside Push-to-Talk key presses, see the <a href="/guides/valorant-voice-chat-not-working">Valorant voice chat troubleshooting guide</a>. If you use virtual audio routing or external text-to-speech software with Valorant, review the <a href="/docs/valorant-audio-settings.html">Valorant audio settings guide</a> for virtual cable input and output setup.</p>
+                    </section>
+
+                    <section id="competitive-habits">
+                        <h2>Practical Communication Habits for Competitive Matches</h2>
+                        <ul>
+                            <li><strong>Lead with agent, count, and spot:</strong> Say <em>"Two A Main, Jett and Omen"</em> instead of a long sentence. Teammates process short nouns faster during a round.</li>
+                            <li><strong>Press PTT only when you have actionable info:</strong> Avoid narrating your own death or backseat-coaching while a teammate is in a 1v2 clutch. Give the last known position and damage, then release the key so they can hear footsteps.</li>
+                            <li><strong>Keep Party banter in Party Voice:</strong> Use Automatic Party Voice or your Party PTT bind when joking with friends so random teammates only hear clean Team PTT callouts.</li>
+                            <li><strong>Pair voice with pings:</strong> Tap <kbd>Z</kbd> on the exact angle or spike location while calling it on Team PTT so teammates get both an audio cue and a visual marker. If you ever need to play without speaking, see our <a href="/guides/how-to-communicate-in-valorant-without-a-mic">guide to communicating in Valorant without a mic</a>.</li>
+                        </ul>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently Asked Questions</h2>
+                        <div class="ptt-faq-list">
+                            <details class="ptt-faq-item">
+                                <summary>Can you use open mic for Team Voice Chat in Valorant?</summary>
+                                <div class="ptt-faq-body">
+                                    <p>No. Valorant restricts Team Voice Chat to Push-to-Talk only. Only Party Voice Chat lets you switch between Push-to-Talk and Automatic (voice-activated open mic).</p>
+                                </div>
+                            </details>
+
+                            <details class="ptt-faq-item">
+                                <summary>What are the default Push-to-Talk keys in Valorant?</summary>
+                                <div class="ptt-faq-body">
+                                    <p>By default, Team Voice Chat Push-to-Talk is bound to <kbd>V</kbd> and Party Voice Chat Push-to-Talk is bound to <kbd>U</kbd>. You can rebind both under <strong>Settings &gt; Controls &gt; Communication</strong>.</p>
+                                </div>
+                            </details>
+
+                            <details class="ptt-faq-item">
+                                <summary>Why does my Push-to-Talk key work in Discord but not in Valorant?</summary>
+                                <div class="ptt-faq-body">
+                                    <p>When Discord detects your key but Valorant does not, the cause is usually a background overlay or utility hooking keyboard input (such as NZXT CAM), mismatched Administrator privileges between apps, or pressing the Party Voice key instead of Team Voice.</p>
+                                </div>
+                            </details>
+
+                            <details class="ptt-faq-item">
+                                <summary>What is the best Push-to-Talk key in Valorant?</summary>
+                                <div class="ptt-faq-body">
+                                    <p>A mouse side button (<kbd>MB4</kbd> or <kbd>MB5</kbd>) is the most popular choice because it leaves your left-hand movement fingers free on <kbd>W</kbd>, <kbd>A</kbd>, <kbd>S</kbd>, and <kbd>D</kbd>. On a standard mouse without side buttons, <kbd>Left Alt</kbd> or <kbd>Caps Lock</kbd> are common alternatives.</p>
+                                </div>
+                            </details>
+
+                            <details class="ptt-faq-item">
+                                <summary>How do I test my Push-to-Talk microphone in Valorant?</summary>
+                                <div class="ptt-faq-body">
+                                    <p>Open <strong>Settings &gt; Audio &gt; Voice Chat</strong> and turn on <strong>Loopback Test</strong>. Speak into your microphone to hear your own voice played back through your selected Output Device.</p>
+                                </div>
+                            </details>
+                        </div>
+                    </section>
+
+                    <aside class="ptt-subtle-note" aria-label="Optional text-to-speech tool">
+                        <h2>Prefer typing instead of speaking on a mic?</h2>
+                        <p>If you play in a noisy room or prefer not to use a microphone, <a href="/">ValVoice</a> is an optional Windows desktop tool that reads your typed in-game chat using Windows Graphics Capture and Windows OCR, converts it to speech locally with Kyutai Pocket TTS (29 Valorant agent voices) or Windows SAPI, and routes audio through VB-CABLE with automatic Push-to-Talk synchronization. It does not replace a standard microphone setup or fix broken Riot or Windows voice settings, and you can explore how it works on the <a href="/download.html">ValVoice download page</a>.</p>
+                    </aside>
+                </article>
+
+                <aside class="ptt-toc" aria-label="On this page">
+                    <div class="ptt-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#what-is-ptt">Push-to-Talk vs. Open Mic</a></li>
+                        <li><a href="#enable-ptt">Enable and configure PTT</a></li>
+                        <li><a href="#key-bindings">Choosing a key binding</a></li>
+                        <li><a href="#windows-mic-setup">Windows mic &amp; input setup</a></li>
+                        <li><a href="#troubleshooting-ptt">Common PTT problems</a></li>
+                        <li><a href="#competitive-habits">Competitive comms habits</a></li>
+                        <li><a href="#faq">Frequently asked questions</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>

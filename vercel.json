@@ -76,6 +76,10 @@
     {
       "source": "/guides/valorant-voice-chat-not-working",
       "destination": "/guides/valorant-voice-chat-not-working.html"
+    },
+    {
+      "source": "/guides/valorant-push-to-talk-guide",
+      "destination": "/guides/valorant-push-to-talk-guide.html"
     }
   ]
 }

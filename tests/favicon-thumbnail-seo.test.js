@@ -40,6 +40,9 @@ const INDEXED_PAGES = [
   { file: 'docs/troubleshooting.html', canonicalPath: '/docs/troubleshooting.html' },
   { file: 'docs/valorant-audio-settings.html', canonicalPath: '/docs/valorant-audio-settings.html' },
   { file: 'docs/vb-cable-setup.html', canonicalPath: '/docs/vb-cable-setup.html' },
+  { file: 'guides/valorant-text-to-speech-how-it-works.html', canonicalPath: '/guides/valorant-text-to-speech-how-it-works' },
+  { file: 'guides/valorant-voice-chat-not-working.html', canonicalPath: '/guides/valorant-voice-chat-not-working' },
+  { file: 'guides/valorant-push-to-talk-guide.html', canonicalPath: '/guides/valorant-push-to-talk-guide' },
 ];
 
 const ALL_HTML_PAGES = [
