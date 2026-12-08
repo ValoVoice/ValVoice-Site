@@ -61,6 +61,7 @@ describe('1. HTML Canonical & Metadata Migration', () => {
     { file: 'guides/valorant-text-to-speech-how-it-works.html', expectedPath: '/guides/valorant-text-to-speech-how-it-works' },
     { file: 'guides/valorant-voice-chat-not-working.html', expectedPath: '/guides/valorant-voice-chat-not-working' },
     { file: 'guides/valorant-push-to-talk-guide.html', expectedPath: '/guides/valorant-push-to-talk-guide' },
+    { file: 'guides/how-to-mute-players-in-valorant.html', expectedPath: '/guides/how-to-mute-players-in-valorant' },
     { file: 'guides/valorant-communication-restrictions.html', expectedPath: '/guides/valorant-communication-restrictions' },
   ];
 
@@ -491,6 +492,7 @@ describe('14. Public URL & Metadata Consistency Regressions', () => {
     'guides/valorant-text-to-speech-how-it-works.html',
     'guides/valorant-voice-chat-not-working.html',
     'guides/valorant-push-to-talk-guide.html',
+    'guides/how-to-mute-players-in-valorant.html',
     'guides/valorant-communication-restrictions.html',
   ];
 

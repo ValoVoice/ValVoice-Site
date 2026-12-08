@@ -43,6 +43,7 @@ const INDEXED_PAGES = [
   { file: 'guides/valorant-text-to-speech-how-it-works.html', canonicalPath: '/guides/valorant-text-to-speech-how-it-works' },
   { file: 'guides/valorant-voice-chat-not-working.html', canonicalPath: '/guides/valorant-voice-chat-not-working' },
   { file: 'guides/valorant-push-to-talk-guide.html', canonicalPath: '/guides/valorant-push-to-talk-guide' },
+  { file: 'guides/how-to-mute-players-in-valorant.html', canonicalPath: '/guides/how-to-mute-players-in-valorant' },
   { file: 'guides/valorant-communication-restrictions.html', canonicalPath: '/guides/valorant-communication-restrictions' },
 ];
 
