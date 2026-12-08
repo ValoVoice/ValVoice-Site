@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Text-to-Speech: How It Works | ValVoice</title>
+    <meta name="description" content="Learn how text-to-speech works in Valorant, including OCR screen capture, local vs. cloud speech synthesis, virtual audio routing, latency, privacy, and limits.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/valorant-text-to-speech-how-it-works">
+    <meta property="og:title" content="Valorant Text-to-Speech: How It Works and What Players Should Know">
+    <meta property="og:description" content="Learn how text-to-speech works in Valorant, including OCR screen capture, local vs. cloud speech synthesis, virtual audio routing, latency, privacy, and limits.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/valorant-text-to-speech-how-it-works">
+    <meta property="twitter:title" content="Valorant Text-to-Speech: How It Works and What Players Should Know">
+    <meta property="twitter:description" content="Learn how text-to-speech works in Valorant, including OCR screen capture, local vs. cloud speech synthesis, virtual audio routing, latency, privacy, and limits.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/valorant-text-to-speech-how-it-works">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Valorant Text-to-Speech: How It Works and What Players Should Know",
+          "description": "Learn how text-to-speech works in Valorant, including OCR screen capture, local vs. cloud speech synthesis, virtual audio routing, latency, privacy, and limits.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/valorant-text-to-speech-how-it-works"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Valorant Text-to-Speech: How It Works and What Players Should Know",
+              "item": "https://valvoice.app/guides/valorant-text-to-speech-how-it-works"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        .guide-shell {
+            padding: 120px 0 56px;
+            background: var(--valorant-darker);
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.65);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .guide-hero {
+            max-width: 78ch;
+            margin-bottom: 40px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guide-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .guide-lead {
+            font-size: 1.125rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(220px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .guide-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.03rem;
+            line-height: 1.75;
+        }
+
+        .guide-article section {
+            padding: 0;
+        }
+
+        .guide-article h2 {
+            font-size: clamp(1.45rem, 2.5vw, 1.85rem);
+            line-height: 1.25;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .guide-article h3 {
+            font-size: 1.2rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+        }
+
+        .guide-article p {
+            margin-bottom: 16px;
+        }
+
+        .guide-article ul,
+        .guide-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .guide-article ul {
+            list-style: disc;
+        }
+
+        .guide-article ol {
+            list-style: decimal;
+        }
+
+        .guide-article li {
+            margin-bottom: 10px;
+        }
+
+        .guide-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guide-article a:hover {
+            color: #ffffff;
+        }
+
+        .guide-article a:focus-visible,
+        .guide-breadcrumb a:focus-visible,
+        .guide-toc a:focus-visible,
+        .guide-faq summary:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .guide-article kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            vertical-align: baseline;
+        }
+
+        /* Pipeline diagram */
+        .pipeline-diagram {
+            margin: 24px 0 28px;
+            padding: 20px;
+            background: rgba(11, 16, 26, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+        }
+
+        .pipeline-caption {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: #ffffff;
+            margin-bottom: 14px;
+        }
+
+        .guide-article .pipeline-steps {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .guide-article .pipeline-step {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 0;
+        }
+
+        .pipeline-step-num {
+            display: inline-block;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.78rem;
+            color: #ff7a85;
+            margin-bottom: 4px;
+        }
+
+        .pipeline-step-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.92rem;
+            line-height: 1.3;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+
+        .pipeline-step-desc {
+            font-size: 0.82rem;
+            line-height: 1.45;
+            color: rgba(248, 249, 250, 0.76);
+        }
+
+        /* Tables */
+        .guide-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.85);
+        }
+
+        .guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.94rem;
+        }
+
+        .guide-table th,
+        .guide-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .guide-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .guide-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* Callout note */
+        .guide-note {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 70, 85, 0.24);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .guide-note-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .guide-note-icon {
+            color: #ff7a85;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .guide-note-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+        }
+
+        .guide-note p {
+            font-size: 0.97rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-note p:last-child {
+            margin-bottom: 0;
+        }
+
+        /* FAQ accordion */
+        .guide-faq {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .guide-faq details {
+            background: rgba(18, 25, 38, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 14px;
+            padding: 16px 20px;
+        }
+
+        .guide-faq summary {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 1.02rem;
+            color: #ffffff;
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .guide-faq summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .guide-faq summary::after {
+            content: '+';
+            font-size: 1.15rem;
+            color: #ff7a85;
+            flex-shrink: 0;
+        }
+
+        .guide-faq details[open] summary::after {
+            content: '−';
+        }
+
+        .guide-faq details p {
+            margin-top: 12px;
+            margin-bottom: 0;
+            font-size: 0.97rem;
+            line-height: 1.68;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        /* Related resources & understated next-step box */
+        .guide-resources {
+            margin-top: 28px;
+        }
+
+        .guide-resources h3 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 0.88rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: rgba(248, 249, 250, 0.72);
+        }
+
+        .guide-resources-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .guide-resource-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 12px 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.94rem;
+            color: #f8f9fa !important;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .guide-resource-link:hover {
+            border-color: rgba(255, 70, 85, 0.45);
+            background: rgba(255, 70, 85, 0.08);
+            color: #ffffff !important;
+        }
+
+        .guide-resource-link:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+        }
+
+        .guide-next-box {
+            margin-top: 32px;
+            padding: 26px 28px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .guide-next-box h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.35rem;
+            color: #ffffff;
+        }
+
+        .guide-next-box p {
+            margin-bottom: 0;
+            max-width: 62ch;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-next-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 20px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 28px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            text-decoration: none !important;
+            color: #ffffff !important;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 15px, 15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        /* Sticky TOC */
+        .guide-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .guide-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .guide-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guide-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.72);
+            transition: color 0.2s ease;
+        }
+
+        .guide-toc a:hover,
+        .guide-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        @media (max-width: 960px) {
+            .guide-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .guide-toc {
+                position: static;
+                order: -1;
+            }
+
+            .guide-article .pipeline-steps {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 768px) {
+            .guide-resources-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guide-shell {
+                padding: 104px 0 44px;
+            }
+
+            .guide-article .pipeline-steps {
+                grid-template-columns: 1fr;
+            }
+
+            .guide-note {
+                padding: 18px;
+            }
+
+            .guide-next-box {
+                padding: 22px 20px;
+            }
+
+            .guide-next-actions {
+                flex-direction: column;
+            }
+
+            .guide-next-actions .btn-chamfer-primary,
+            .guide-next-actions .btn-chamfer-secondary {
+                width: 100%;
+                text-align: center;
+            }
+
+            .guide-table th,
+            .guide-table td {
+                padding: 10px 12px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span>Guides</span>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Valorant Text-to-Speech: How It Works</span>
+            </nav>
+
+            <div class="guide-hero">
+                <h1>Valorant Text-to-Speech: How It Works and What Players Should Know</h1>
+                <p class="guide-lead">Valorant does not include a built-in text-to-speech engine for reading chat aloud or speaking typed callouts over voice chat. Understanding how screen capture, optical character recognition, speech synthesis, and virtual audio routing work together helps you choose the right setup for your matches.</p>
+            </div>
+
+            <div class="guide-layout">
+                <article class="guide-article">
+                    <section id="what-is-tts">
+                        <h2>What Text-to-Speech Means in Gaming</h2>
+                        <p><strong>Text-to-speech (TTS)</strong> is software that converts written text into spoken audio. In everyday computing, screen readers use TTS to read web pages and menus aloud. In multiplayer tactical shooters like Valorant, players use TTS for two distinct jobs: hearing typed chat without looking away from the crosshair, or turning typed team chat into spoken voice over team comms.</p>
+                        <p>Valorant provides built-in text channels (<kbd>Enter</kbd> for Team Chat, <kbd>Shift</kbd> + <kbd>Enter</kbd> for All Chat, and <code>/party</code> or <code>/p</code> for Party Chat) alongside <a href="https://support.riotgames.com/en-us/valorant/gameplay/ping-system" target="_blank" rel="noopener noreferrer">pings and radio commands</a>. Because Riot Games does not natively synthesize player-typed text into voice chat audio, any text-to-voice workflow relies on external operating-system or third-party tools.</p>
+                    </section>
+
+                    <section id="tts-vs-stt">
+                        <h2>Text-to-Speech vs. Speech-to-Text</h2>
+                        <p>Players often search for "Valorant text-to-speech" when they actually need one of two opposite technologies: <strong>text-to-speech (TTS)</strong> or <strong>speech-to-text (STT)</strong>.</p>
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Feature</th>
+                                        <th>Text-to-Speech (TTS)</th>
+                                        <th>Speech-to-Text (STT)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Direction</strong></td>
+                                        <td>Written text to spoken audio.</td>
+                                        <td>Spoken voice audio to written captions.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Who it helps most</strong></td>
+                                        <td>Players who type instead of speaking, or players who want typed chat read aloud.</td>
+                                        <td>Deaf or hard-of-hearing players, or players translating voice comms.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Core technology</strong></td>
+                                        <td>Optical character recognition (OCR) + speech synthesis + virtual audio routing.</td>
+                                        <td>Audio capture + automatic speech recognition (ASR) + on-screen overlay.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="how-pipeline-works">
+                        <h2>How In-Game Text-to-Speech Works Under the Hood</h2>
+                        <p>Because third-party utilities should not read game memory or hook into protected game processes, real-time Valorant chat-to-voice tools rely on standard Windows capture, recognition, synthesis, and audio-routing layers.</p>
+
+                        <div class="pipeline-diagram" role="region" aria-label="Text-to-speech processing pipeline">
+                            <div class="pipeline-caption">Typical Windows chat-to-voice pipeline</div>
+                            <ol class="pipeline-steps">
+                                <li class="pipeline-step">
+                                    <span class="pipeline-step-num">Step 1</span>
+                                    <div class="pipeline-step-title">Screen Capture</div>
+                                    <div class="pipeline-step-desc">Captures frames from the chat region using Windows Graphics Capture.</div>
+                                </li>
+                                <li class="pipeline-step">
+                                    <span class="pipeline-step-num">Step 2</span>
+                                    <div class="pipeline-step-title">OCR Extraction</div>
+                                    <div class="pipeline-step-desc">Converts chat-box pixels into plain text via Windows OCR.</div>
+                                </li>
+                                <li class="pipeline-step">
+                                    <span class="pipeline-step-num">Step 3</span>
+                                    <div class="pipeline-step-title">Chat Filtering</div>
+                                    <div class="pipeline-step-desc">Deduplicates lines and checks channel rules (Team, Party, All).</div>
+                                </li>
+                                <li class="pipeline-step">
+                                    <span class="pipeline-step-num">Step 4</span>
+                                    <div class="pipeline-step-title">Speech Synthesis</div>
+                                    <div class="pipeline-step-desc">Generates spoken waveform audio with a local or system TTS voice.</div>
+                                </li>
+                                <li class="pipeline-step">
+                                    <span class="pipeline-step-num">Step 5</span>
+                                    <div class="pipeline-step-title">Virtual Mic Routing</div>
+                                    <div class="pipeline-step-desc">Sends audio into VB-CABLE and syncs Push-to-Talk.</div>
+                                </li>
+                            </ol>
+                        </div>
+
+                        <h3>1. Screen capture and OCR extraction</h3>
+                        <p>On Windows, <a href="https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture" target="_blank" rel="noopener noreferrer">Windows Graphics Capture</a> provides frames from a display or application window without injecting DLLs into the game. An optical character recognition engine such as <a href="https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine" target="_blank" rel="noopener noreferrer">Windows OCR</a> scans only the configured chat box region, recognizes character shapes on-device, and outputs structured text lines.</p>
+
+                        <h3>2. Speech synthesis</h3>
+                        <p>Once a new message is extracted and filtered, a speech synthesizer converts the text string into a PCM or WAV audio stream. Depending on the engine, this either uses built-in operating-system voices (such as Windows SAPI) or neural voice models trained to produce natural cadence and character-style voices.</p>
+
+                        <h3>3. Virtual audio routing and Push-to-Talk</h3>
+                        <p>Windows applications cannot directly inject sound into another app's microphone input without an audio driver. Tools use a virtual audio device such as <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener noreferrer">VB-CABLE</a>: the TTS app plays audio to <strong>CABLE Input</strong>, and Valorant's Voice Chat Input Device listens to <strong>CABLE Output</strong>. Because Valorant Team Voice Chat uses Push-to-Talk by default (<kbd>V</kbd>), automated tools also synchronize your Push-to-Talk key while speech is playing.</p>
+                    </section>
+
+                    <section id="approaches">
+                        <h2>Different Approaches to Text-to-Speech in Gaming</h2>
+                        <p>Searching for Valorant TTS turns up three very different categories of software. Knowing which category matches your goal prevents installing the wrong tool.</p>
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Approach</th>
+                                        <th>How it works</th>
+                                        <th>Best suited for</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>In-game chat OCR + TTS</strong></td>
+                                        <td>Reads live on-screen chat via OCR and routes synthesized voice into team comms.</td>
+                                        <td>Players who type callouts in-game and want teammates to hear them live.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Browser AI voice generators</strong></td>
+                                        <td>Synthesizes typed scripts into downloadable MP3/WAV clips on remote servers.</td>
+                                        <td>Content creators editing YouTube, TikTok, or meme videos outside matches.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Live mic voice changers</strong></td>
+                                        <td>Transforms your physical microphone audio in real time using filters or AI models.</td>
+                                        <td>Players who already speak on a microphone and want a different voice timbre.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="local-vs-cloud">
+                        <h2>Local vs. Cloud Speech Processing</h2>
+                        <p>Where speech synthesis runs determines latency, privacy, and how reliably the tool behaves during a live match.</p>
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Factor</th>
+                                        <th>Local (On-Device) Processing</th>
+                                        <th>Cloud Processing</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Latency</strong></td>
+                                        <td>No network round-trip; speed depends on your local CPU or GPU.</td>
+                                        <td>Adds network round-trip delay and is affected by connection jitter.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Privacy</strong></td>
+                                        <td>Chat text and audio stay on your PC.</td>
+                                        <td>Typed text and generated audio pass through external servers.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Hardware load</strong></td>
+                                        <td>Uses local RAM and CPU/GPU alongside the game.</td>
+                                        <td>Minimal local compute, but requires constant internet bandwidth.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Voice variety</strong></td>
+                                        <td>Lightweight neural models and system SAPI voices run offline.</td>
+                                        <td>Large server models can offer broader studio-style voice libraries.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p>For live competitive matches, local processing avoids internet round-trips and keeps in-game chat on your machine, provided the model is lightweight enough not to compete heavily with the game for CPU or GPU resources.</p>
+                    </section>
+
+                    <section id="accessibility-and-uses">
+                        <h2>Accessibility and Practical Gaming Applications</h2>
+                        <ul>
+                            <li><strong>Non-verbal and speech-accessibility support:</strong> Lets players who cannot speak or who have speech fatigue participate in voice-reliant team comms using typed input.</li>
+                            <li><strong>Noisy or shared rooms:</strong> Keeps background noise out of team comms when speaking into an open microphone is impractical.</li>
+                            <li><strong>Reducing missed callouts:</strong> Teammates holding an angle rarely check the bottom-left text box mid-round; spoken audio delivers the callout without pulling their eyes off the crosshair.</li>
+                            <li><strong>Consistent callout tone:</strong> Players who prefer not to use their own voice in public lobbies can share tactical info clearly while keeping communication purely functional.</li>
+                        </ul>
+                    </section>
+
+                    <section id="limitations-and-privacy">
+                        <h2>Limitations, Accuracy, and Privacy Considerations</h2>
+                        <ul>
+                            <li><strong>OCR accuracy depends on screen clarity:</strong> Very low UI scale, translucent chat backgrounds, overlapping HUD elements, or unusual fonts can cause OCR misreads, especially on short abbreviations or numbers.</li>
+                            <li><strong>Typing still takes time:</strong> TTS makes typed messages audible, but typing during an active duel is still slower than a quick voice callout or <a href="/guides/how-to-communicate-in-valorant-without-a-mic">in-game ping</a>.</li>
+                            <li><strong>Moderation rules still apply:</strong> Spoken TTS audio transmitted through Valorant's voice chat is subject to Riot's behavior policies and voice evaluation systems, just like spoken microphone audio.</li>
+                            <li><strong>Third-party software boundary:</strong> Even when an external tool uses standard Windows capture and virtual audio drivers without injecting code or reading game memory, Riot Games and Vanguard set their own policies on third-party software.</li>
+                        </ul>
+
+                        <div class="guide-note">
+                            <div class="guide-note-header">
+                                <i class="fas fa-shield-alt guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">An example of local OCR + TTS for Valorant</div>
+                            </div>
+                            <p><a href="/">ValVoice</a> is one Windows desktop application built around this workflow. It captures on-screen Valorant chat using <strong>Windows Graphics Capture</strong> and <strong>Windows OCR</strong>, synthesizes speech locally with <strong>Kyutai Pocket TTS</strong> (29 Valorant agent voices) or <strong>Windows SAPI</strong> voices, and routes audio through <strong>VB-CABLE</strong> with automatic Push-to-Talk synchronization. It does not inject code into Valorant, modify game files, or read game memory, though no third-party tool can guarantee how Riot Games or Vanguard treats external utilities.</p>
+                        </div>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently Asked Questions</h2>
+                        <div class="guide-faq">
+                            <details>
+                                <summary>Does Valorant have built-in text-to-speech?</summary>
+                                <p>No. Valorant offers text chat channels, pings, and agent radio commands, but it does not convert typed chat messages into spoken voice audio natively.</p>
+                            </details>
+                            <details>
+                                <summary>How can a tool read Valorant chat without modifying game files?</summary>
+                                <p>On Windows, external utilities can capture the chat area of your screen using standard Windows Graphics Capture APIs and run local optical character recognition (Windows OCR) on the captured image pixels, without reading memory or injecting into the game process.</p>
+                            </details>
+                            <details>
+                                <summary>Why do Valorant TTS tools use VB-CABLE?</summary>
+                                <p>Valorant only accepts one microphone input device at a time. VB-CABLE creates a virtual audio bridge so speech played into CABLE Input appears inside Valorant as a microphone source on CABLE Output.</p>
+                            </details>
+                            <details>
+                                <summary>Is local TTS better than cloud TTS for live matches?</summary>
+                                <p>For live matches, local TTS avoids network round-trips and keeps chat text on your computer. Cloud TTS is typically better suited for offline video editing or pre-rendered voiceovers where network latency does not matter.</p>
+                            </details>
+                        </div>
+
+                        <div class="guide-resources">
+                            <h3>Related Guides</h3>
+                            <div class="guide-resources-grid">
+                                <a href="/guides/how-to-communicate-in-valorant-without-a-mic" class="guide-resource-link">Communicate Without a Mic</a>
+                                <a href="/docs/vb-cable-setup.html" class="guide-resource-link">VB-CABLE Setup Guide</a>
+                                <a href="/docs/valorant-audio-settings.html" class="guide-resource-link">Valorant Audio Settings</a>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="guide-next-box">
+                        <h2>Try local chat-to-voice on Windows</h2>
+                        <p>If you want to test how local OCR and speech synthesis work with your Valorant setup, you can review the installation steps or download the Windows client.</p>
+                        <div class="guide-next-actions">
+                            <a href="/download" class="btn-chamfer-primary">DOWNLOAD VALVOICE</a>
+                            <a href="/docs/installation.html" class="btn-chamfer-secondary">VIEW INSTALLATION GUIDE</a>
+                        </div>
+                    </div>
+                </article>
+
+                <aside class="guide-toc" aria-label="On this page">
+                    <div class="guide-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#what-is-tts">What text-to-speech means</a></li>
+                        <li><a href="#tts-vs-stt">TTS vs. speech-to-text</a></li>
+                        <li><a href="#how-pipeline-works">How the pipeline works</a></li>
+                        <li><a href="#approaches">Approaches in gaming</a></li>
+                        <li><a href="#local-vs-cloud">Local vs. cloud processing</a></li>
+                        <li><a href="#accessibility-and-uses">Accessibility and uses</a></li>
+                        <li><a href="#limitations-and-privacy">Limitations and privacy</a></li>
+                        <li><a href="#faq">Frequently asked questions</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>
