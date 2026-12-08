@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Voice Chat Not Working? Troubleshooting Guide | ValVoice</title>
+    <meta name="description" content="Fix Valorant voice chat not working on Windows with verified Riot Support and Windows audio steps: Loopback Test, Team vs. Party Push-to-Talk, mic permissions, default devices, and firewall checks.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/valorant-voice-chat-not-working">
+    <meta property="og:title" content="Valorant Voice Chat Not Working? Troubleshooting Guide">
+    <meta property="og:description" content="Fix Valorant voice chat not working on Windows with verified Riot Support and Windows audio steps: Loopback Test, Team vs. Party Push-to-Talk, mic permissions, default devices, and firewall checks.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/valorant-voice-chat-not-working">
+    <meta property="twitter:title" content="Valorant Voice Chat Not Working? Troubleshooting Guide">
+    <meta property="twitter:description" content="Fix Valorant voice chat not working on Windows with verified Riot Support and Windows audio steps: Loopback Test, Team vs. Party Push-to-Talk, mic permissions, default devices, and firewall checks.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/valorant-voice-chat-not-working">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Valorant Voice Chat Not Working? Troubleshooting Guide",
+          "description": "Step-by-step troubleshooting guide for Valorant voice chat issues on Windows, covering Loopback Test diagnostics, Team vs. Party Push-to-Talk, Windows microphone permissions, default audio devices, USB headsets, and firewall checks.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/valorant-voice-chat-not-working"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Valorant Voice Chat Not Working? Troubleshooting Guide",
+              "item": "https://valvoice.app/guides/valorant-voice-chat-not-working"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        ::selection {
+            background: rgba(255, 70, 85, 0.35);
+            color: #ffffff;
+        }
+
+        .guide-shell {
+            padding: 120px 0 56px;
+            background: var(--valorant-darker);
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.72);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .guide-hero {
+            max-width: 78ch;
+            margin-bottom: 40px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guide-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .guide-lead {
+            font-size: 1.1rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(220px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .guide-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.03rem;
+            line-height: 1.75;
+        }
+
+        .guide-article section {
+            padding: 0;
+        }
+
+        .guide-article h2 {
+            font-size: clamp(1.65rem, 2.8vw, 2.1rem);
+            line-height: 1.22;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .guide-article h3 {
+            font-size: 1.18rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article p {
+            margin-bottom: 16px;
+        }
+
+        .guide-article ul,
+        .guide-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .guide-article ul {
+            list-style: disc;
+        }
+
+        .guide-article ol {
+            list-style: decimal;
+        }
+
+        .guide-article li {
+            margin-bottom: 10px;
+        }
+
+        .guide-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guide-article a:hover {
+            color: #ffffff;
+        }
+
+        .guide-article a:focus-visible,
+        .guide-breadcrumb a:focus-visible,
+        .guide-toc a:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .guide-article kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 6px;
+            vertical-align: baseline;
+        }
+
+        .guide-article code {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 0.9em;
+            color: #ffd6da;
+            background: rgba(255, 70, 85, 0.12);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .step-block {
+            background: rgba(18, 25, 38, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 24px 26px;
+            margin: 24px 0;
+        }
+
+        .step-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .step-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(255, 70, 85, 0.16);
+            border: 1px solid rgba(255, 70, 85, 0.4);
+            color: #ffd6da;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.82rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+
+        .step-header h3 {
+            margin: 0;
+            font-size: 1.2rem;
+            color: #ffffff;
+        }
+
+        .step-why {
+            font-size: 0.95rem;
+            color: rgba(248, 249, 250, 0.8);
+            margin-bottom: 14px;
+        }
+
+        .step-block ol,
+        .step-block ul {
+            margin-bottom: 0;
+        }
+
+        .guide-note {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 70, 85, 0.28);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .guide-note--neutral {
+            border-color: rgba(118, 136, 197, 0.32);
+        }
+
+        .guide-note-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .guide-note-icon {
+            color: #ff7a85;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .guide-note--neutral .guide-note-icon {
+            color: #9caae0;
+        }
+
+        .guide-note-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+        }
+
+        .guide-note p,
+        .guide-note ul {
+            font-size: 0.97rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-note p:last-child,
+        .guide-note ul:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.85);
+        }
+
+        .guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .guide-table th,
+        .guide-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .guide-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .guide-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .checklist-card {
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 22px 24px;
+            margin: 20px 0 28px;
+        }
+
+        .checklist-list {
+            list-style: none !important;
+            margin: 0 !important;
+            padding: 0;
+            display: grid;
+            gap: 12px;
+        }
+
+        .checklist-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 0;
+        }
+
+        .checklist-icon {
+            color: #ff7a85;
+            margin-top: 4px;
+            flex-shrink: 0;
+        }
+
+        .faq-list {
+            display: grid;
+            gap: 16px;
+            margin: 20px 0 28px;
+        }
+
+        .faq-item {
+            background: rgba(18, 25, 38, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 20px 24px;
+        }
+
+        .faq-item h3 {
+            margin-top: 0;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+
+        .faq-item p:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .guide-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .guide-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guide-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.78);
+            transition: color 0.2s ease;
+        }
+
+        .guide-toc a:hover,
+        .guide-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        .guide-next-box {
+            margin-top: 32px;
+            padding: 28px 30px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .guide-next-box h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.45rem;
+            color: #ffffff;
+        }
+
+        .guide-next-box p {
+            margin-bottom: 14px;
+            max-width: 64ch;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-next-box p:last-of-type {
+            margin-bottom: 0;
+        }
+
+        .guide-next-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 22px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 28px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            text-decoration: none !important;
+            color: #ffffff !important;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 15px, 15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn-chamfer-primary,
+            .btn-chamfer-secondary,
+            .guide-toc a {
+                transition: none;
+            }
+        }
+
+        @media (max-width: 960px) {
+            .guide-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .guide-toc {
+                position: static;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guide-shell {
+                padding: 104px 0 44px;
+            }
+
+            .step-block,
+            .guide-note,
+            .checklist-card,
+            .faq-item {
+                padding: 18px;
+            }
+
+            .guide-next-box {
+                padding: 22px 20px;
+            }
+
+            .guide-next-actions {
+                flex-direction: column;
+            }
+
+            .guide-next-actions .btn-chamfer-primary,
+            .guide-next-actions .btn-chamfer-secondary {
+                width: 100%;
+                text-align: center;
+            }
+
+            .guide-table th,
+            .guide-table td {
+                padding: 10px 12px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Valorant Voice Chat Not Working</span>
+            </nav>
+
+            <div class="guide-hero">
+                <h1>Valorant Voice Chat Not Working? Troubleshooting Guide</h1>
+                <p class="guide-lead">Most Valorant voice chat failures come from three places: an in-game device or Push-to-Talk mismatch, a blocked Windows microphone permission or default device conflict, or a network block between your PC and Riot's voice servers. Work through these numbered steps in order to isolate the exact cause in minutes.</p>
+            </div>
+
+            <div class="guide-layout">
+                <article class="guide-article">
+                    <section id="diagnose">
+                        <h2>Find the source of the problem first</h2>
+                        <p>Before changing drivers or router settings, narrow down which half of the voice pipeline is broken. Valorant's built-in <strong>Loopback Test</strong> tells you whether your microphone reaches the game client locally or fails before leaving your PC.</p>
+
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>What you see in Valorant</th>
+                                        <th>Most likely cause</th>
+                                        <th>Start at</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Loopback Test is silent, and your mic fails in Windows too</td>
+                                        <td>Physical mute switch, USB/3.5mm connection, or disabled Windows device</td>
+                                        <td><a href="#headset-usb">Step 5: Headset &amp; USB checks</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Loopback Test is silent, but your mic works in Discord</td>
+                                        <td>Wrong Valorant Input Device, Windows desktop mic permissions, or Exclusive Mode lock</td>
+                                        <td><a href="#valorant-settings">Step 1</a> and <a href="#windows-permissions">Step 3</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Loopback Test works, but teammates still cannot hear you</td>
+                                        <td>Wrong Team vs. Party Push-to-Talk key, muted channel, or firewall/NAT block</td>
+                                        <td><a href="#ptt-keybinds">Step 2</a> and <a href="#firewall-network">Step 6</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Teammates hear you, but you cannot hear them</td>
+                                        <td>Wrong Valorant Output Device, Team/Party volume at zero, or Windows Default Communication Device</td>
+                                        <td><a href="#valorant-settings">Step 1</a> and <a href="#windows-devices">Step 4</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Voice icons show a cross or Error Code 49 / 50 appears</td>
+                                        <td>Riot voice service failed to initialize or is blocked by firewall/ISP routing</td>
+                                        <td><a href="#firewall-network">Step 6: Firewall &amp; network</a></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="valorant-settings">
+                        <h2>Verify Valorant voice chat settings and run Loopback Test</h2>
+                        <p>Verified against Riot Games Support documentation, most voice chat issues after a patch or Windows update happen because Valorant's <strong>Default System Device</strong> picks the wrong audio endpoint (such as a monitor speaker or virtual device).</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 1</span>
+                                <h3>Configure Input, Output, and Loopback Test in Valorant</h3>
+                            </div>
+                            <p class="step-why">Why this matters: Selecting your physical headset and microphone explicitly stops Windows device switches from silently muting your match comms.</p>
+                            <ol>
+                                <li>Open Valorant, select the gear icon in the top-right corner (or press <kbd>Esc</kbd> in a match), and open <strong>Settings &gt; Audio &gt; Voice Chat</strong>.</li>
+                                <li>Confirm both <strong>Party Voice Chat</strong> and <strong>Team Voice Chat</strong> are set to <strong>On</strong>.</li>
+                                <li>Set <strong>Output Device</strong> to your exact headphones or speakers instead of <em>Default System Device</em>.</li>
+                                <li>Set <strong>Input Device</strong> to your exact microphone instead of <em>Default System Device</em>.</li>
+                                <li>Check <strong>Input Volume</strong> and incoming voice sliders so none are turned down to zero.</li>
+                                <li>Toggle <strong>Loopback Test</strong> to <strong>On</strong> and speak normally. If you hear your own voice clearly, your microphone and local audio path work. Turn <strong>Loopback Test</strong> back <strong>Off</strong> when finished.</li>
+                            </ol>
+                        </div>
+
+                        <h3 id="team-vs-party">Team Voice Chat vs. Party Voice Chat</h3>
+                        <p>Riot Games separates pre-made group comms from matchmaker team comms, and each channel behaves differently:</p>
+                        <ul>
+                            <li><strong>Party Voice Chat</strong> works with your pre-made lobby and can be set to <strong>Automatic</strong> (voice activation) or <strong>Push-to-Talk</strong>.</li>
+                            <li><strong>Team Voice Chat</strong> connects you with everyone on your team and is locked to <strong>Push-to-Talk only</strong> by Riot to prevent constant open-mic background noise.</li>
+                        </ul>
+                        <p>If your friends hear you in Party chat but random teammates never hear you in-game, you are likely speaking without holding your Team Push-to-Talk key.</p>
+                    </section>
+
+                    <section id="ptt-keybinds">
+                        <h2>Check Push-to-Talk keybinds and software conflicts</h2>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 2</span>
+                                <h3>Inspect and test your Push-to-Talk bindings</h3>
+                            </div>
+                            <p class="step-why">Why this matters: Team Voice Chat ignores open-mic audio, and third-party overlays can intercept mouse or keyboard hotkeys before Valorant sees them.</p>
+                            <ol>
+                                <li>In <strong>Settings &gt; Audio &gt; Voice Chat</strong>, scroll to <strong>Edit Voice Chat Key Bindings</strong>.</li>
+                                <li>Check your <strong>Team Voice</strong> key (default <kbd>V</kbd>) and <strong>Party Voice</strong> key (default <kbd>U</kbd>).</li>
+                                <li>If you bound voice chat to a mouse side button or macro key, test a standard keyboard key like <kbd>V</kbd> to rule out mouse software conflicts.</li>
+                                <li>Make sure Discord, OBS, or GPU recording overlays do not use the same key for mute, deafen, or push-to-talk.</li>
+                            </ol>
+                        </div>
+                    </section>
+
+                    <section id="windows-permissions">
+                        <h2>Enable Windows microphone privacy permissions</h2>
+                        <p>Windows blocks audio capture globally if microphone privacy is turned off, even when your headset appears in Valorant's device dropdown. Per Microsoft Support guidelines, desktop games require the desktop-app permission toggle.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 3</span>
+                                <h3>Allow Valorant and desktop apps to access your mic</h3>
+                            </div>
+                            <p class="step-why">Why this matters: When desktop app access is disabled, Windows reports the microphone name to Valorant but feeds silence into the game.</p>
+                            <ol>
+                                <li>Press the <kbd>Windows</kbd> key, type <code>Microphone privacy settings</code>, and press <kbd>Enter</kbd>.</li>
+                                <li>Turn <strong>Microphone access</strong> to <strong>On</strong> (on Windows 10, click <strong>Change</strong> first if needed).</li>
+                                <li>Turn <strong>Let apps access your microphone</strong> to <strong>On</strong>.</li>
+                                <li>Scroll down and turn <strong>Let desktop apps access your microphone</strong> to <strong>On</strong>. Confirm <strong>VALORANT</strong> or <strong>Riot Client</strong> appears as allowed when running.</li>
+                            </ol>
+                        </div>
+                    </section>
+
+                    <section id="windows-devices">
+                        <h2>Set Windows Default Devices and disable Exclusive Mode</h2>
+                        <p>Windows maintains two separate default roles: <strong>Default Device</strong> (game audio) and <strong>Default Communication Device</strong> (voice chat). If your headset is only one of the two, you can hear gunshots while teammate voices route to an unused monitor or virtual output.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 4</span>
+                                <h3>Lock your default devices in Sound Control Panel</h3>
+                            </div>
+                            <p class="step-why">Why this matters: Disabling Exclusive Mode prevents Discord, browsers, or DAWs from locking the microphone driver so Valorant cannot read it.</p>
+                            <ol>
+                                <li>Press <kbd>Win</kbd> + <kbd>R</kbd>, type <code>mmsys.cpl</code>, and press <kbd>Enter</kbd> to open the classic Sound Control Panel.</li>
+                                <li>On the <strong>Playback</strong> tab, right-click your headset or speakers and select both <strong>Set as Default Device</strong> and <strong>Set as Default Communication Device</strong>.</li>
+                                <li>Switch to the <strong>Recording</strong> tab. If your microphone is missing, right-click empty space and enable <strong>Show Disabled Devices</strong> and <strong>Show Disconnected Devices</strong>, then right-click your mic and choose <strong>Enable</strong>.</li>
+                                <li>Right-click your microphone and select both <strong>Set as Default Device</strong> and <strong>Set as Default Communication Device</strong>.</li>
+                                <li>Open <strong>Properties &gt; Levels</strong> on your microphone. Verify the slider is raised and the speaker icon does not show a red mute badge.</li>
+                                <li>Open <strong>Properties &gt; Advanced</strong> and uncheck <strong>Allow applications to take exclusive control of this device</strong>. Select <strong>Apply</strong>, then <strong>OK</strong>, and restart Valorant.</li>
+                            </ol>
+                        </div>
+                    </section>
+
+                    <section id="headset-usb">
+                        <h2>Fix common headset, 3.5mm, and USB audio problems</h2>
+                        <p>If your microphone fails both the Valorant Loopback Test and the built-in test in <strong>Windows Settings &gt; System &gt; Sound</strong>, check the hardware path and driver state.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 5</span>
+                                <h3>Rule out physical mutes, USB hubs, and driver glitches</h3>
+                            </div>
+                            <p class="step-why">Why this matters: USB headsets lose enumeration on underpowered hubs, and corrupted Windows audio drivers often appear right after major OS updates.</p>
+                            <ol>
+                                <li><strong>Check hardware mutes:</strong> Inspect inline cable switches, flip-to-mute boom arms, wireless dongle switches, and laptop keyboard mic-mute keys.</li>
+                                <li><strong>Move USB headsets to a rear motherboard port:</strong> Unplug the headset from front-panel PC ports or unpowered USB hubs and connect it directly to a rear USB port.</li>
+                                <li><strong>Verify 3.5mm jacks:</strong> On desktops with separate pink and green ports, confirm the mic plug sits in the pink jack (or use a TRRS splitter).</li>
+                                <li><strong>Run the Windows troubleshooter:</strong> Open <strong>Settings &gt; System &gt; Sound</strong> (Windows 11) or <strong>Update &amp; Security &gt; Troubleshoot &gt; Recording Audio</strong> (Windows 10) and run the input troubleshooter.</li>
+                                <li><strong>Reinstall the audio driver safely:</strong> Right-click <strong>Start &gt; Device Manager</strong>, expand <strong>Audio inputs and outputs</strong> and <strong>Sound, video and game controllers</strong>, right-click your headset or audio chipset, choose <strong>Update driver</strong>, or choose <strong>Uninstall device</strong> and restart Windows to install a clean driver.</li>
+                            </ol>
+                        </div>
+                    </section>
+
+                    <section id="firewall-network">
+                        <h2>Check firewall, antivirus, and network routing</h2>
+                        <p>If your Loopback Test works clearly yet teammates cannot hear you, or if Valorant shows a crossed-out mic icon with <strong>Error Code 49</strong> or <strong>50</strong> ("Voice did not initialize"), the game is failing to reach Riot's voice servers.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 6</span>
+                                <h3>Allow Valorant through Windows Firewall and verify ports</h3>
+                            </div>
+                            <p class="step-why">Why this matters: Valorant voice traffic uses separate UDP ports from gameplay packets, so matches can load normally while voice chat stays disconnected.</p>
+                            <ol>
+                                <li>Completely close Valorant and the Riot Client, including the Riot icon in the Windows system tray, then relaunch them.</li>
+                                <li>Press the <kbd>Windows</kbd> key, open <strong>Windows Security &gt; Firewall &amp; network protection &gt; Allow an app through firewall</strong>, and select <strong>Change settings</strong>.</li>
+                                <li>Ensure both <strong>VALORANT</strong> and <strong>Riot Client</strong> are checked for both <strong>Private</strong> and <strong>Public</strong> networks.</li>
+                                <li>If you use a third-party antivirus or VPN, temporarily test without the VPN and verify <code>VALORANT.exe</code> and <code>vgc.exe</code> are not quarantined.</li>
+                                <li><strong>Router port forwarding (advanced):</strong> If voice chat works on a mobile hotspot but fails on home Wi-Fi, Riot Support documents forwarding Game Client UDP <code>7000-8000</code> and <code>8180-8181</code>, Voice Chat TCP (any 50-port range in <code>1024-65000</code>), and regional voice UDP (<code>27016-27024</code> for NA/EU, <code>54000-54012</code> for AP/SE).</li>
+                            </ol>
+                        </div>
+
+                        <div class="guide-note guide-note--neutral">
+                            <div class="guide-note-header">
+                                <i class="fas fa-flask guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">Optional suggestions vs. verified fixes</div>
+                            </div>
+                            <p>The steps above are verified against Riot Support and Microsoft Support documentation. Two additional community suggestions can help in specific cases, though they are not guaranteed fixes: launching Valorant via <strong>Run as administrator</strong> (if a restricted Windows profile blocks audio hooks) and running <code>ipconfig /flushdns</code> followed by a router restart (if DNS resolution to voice servers is stale).</p>
+                        </div>
+
+                        <div class="guide-note">
+                            <div class="guide-note-header">
+                                <i class="fas fa-exclamation-triangle guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">Avoid risky system changes</div>
+                            </div>
+                            <ul>
+                                <li>Do not permanently disable Windows Defender Firewall or antivirus protection.</li>
+                                <li>Do not install third-party "driver booster" tools; download motherboard or headset drivers only from the official manufacturer.</li>
+                                <li>Do not edit Windows Registry audio keys unless directed by official support.</li>
+                            </ul>
+                        </div>
+                    </section>
+
+                    <section id="checklist">
+                        <h2>60-second pre-match voice checklist</h2>
+                        <p>Run through these five checks in the Practice Range before queuing Competitive:</p>
+                        <div class="checklist-card">
+                            <ul class="checklist-list">
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span><strong>Valorant Input and Output</strong> point to your exact headset and mic, not <em>Default System Device</em>.</span></li>
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span><strong>Loopback Test</strong> plays your voice back cleanly, then is switched back <strong>Off</strong>.</span></li>
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span><strong>Team Voice Chat</strong> is <strong>On</strong> and you know your Push-to-Talk keybind (default <kbd>V</kbd>).</span></li>
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span><strong>Windows Microphone Privacy</strong> allows desktop apps, and <strong>Exclusive Mode</strong> is unchecked in <code>mmsys.cpl</code>.</span></li>
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span><strong>Windows Firewall</strong> allows both <strong>VALORANT</strong> and <strong>Riot Client</strong>.</span></li>
+                            </ul>
+                        </div>
+                    </section>
+
+                    <section id="riot-support">
+                        <h2>When to contact Riot Support</h2>
+                        <p>Stop troubleshooting locally and open a ticket with <a href="https://support-valorant.riotgames.com/" target="_blank" rel="noopener noreferrer">Riot Games VALORANT Support</a> if any of the following apply:</p>
+                        <ul>
+                            <li>Your microphone passes Windows tests and Discord, but Valorant's Loopback Test stays silent after verifying permissions and default devices.</li>
+                            <li>Error Code 49 or 50 persists across both your home connection and a mobile hotspot.</li>
+                            <li>Your voice chat icon shows a mute lock or penalty notice indicating an account-level communication restriction.</li>
+                        </ul>
+                        <p>For Windows-specific hardware or driver failures outside Valorant, consult <a href="https://support.microsoft.com/windows" target="_blank" rel="noopener noreferrer">Microsoft Windows Support</a>.</p>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently asked questions</h2>
+                        <div class="faq-list">
+                            <div class="faq-item">
+                                <h3>Why does my mic work in Discord but not in Valorant?</h3>
+                                <p>Discord and Valorant can point to different Windows audio roles. Set your headset and mic explicitly inside Valorant's Voice Chat settings, enable desktop app access in Windows Microphone Privacy settings, and uncheck Exclusive Mode in <code>mmsys.cpl</code>.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>Why can my party hear me while my team cannot?</h3>
+                                <p>Party Voice Chat supports Automatic (open mic) detection, whereas Team Voice Chat is Push-to-Talk only. Hold your Team Voice keybind (default <kbd>V</kbd>) when speaking to teammates, and verify Team Voice Chat is toggled On.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>What causes Error Code 49 or 50 in Valorant voice chat?</h3>
+                                <p>Error 49 and 50 mean the client failed to initialize or reach Riot's voice servers. Close Valorant and the Riot Client completely from the system tray, check Windows Defender Firewall exceptions, and test without a VPN.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>Should I leave Valorant Input Device on Default System Device?</h3>
+                                <p>No. Riot Support recommends selecting your exact microphone and headset manually so Windows background device changes do not break voice chat mid-session.</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="guide-next-box" id="backup-comms">
+                        <h2>Need a backup when your mic is unavailable?</h2>
+                        <p>If your headset is broken, you play in a noisy room, or you cannot use a microphone right now, <a href="/">ValVoice</a> offers a separate way to communicate in matches. It does not repair microphone hardware, Windows audio drivers, or Riot voice-server errors; instead, it reads your typed Valorant text chat using <strong>Windows Graphics Capture</strong> and <strong>Windows OCR</strong>, converts messages to speech locally with <strong>Kyutai Pocket TTS</strong> (29 Valorant agent voices) or <strong>Windows SAPI</strong>, and routes audio through <strong>VB-CABLE</strong> with automatic Push-to-Talk sync.</p>
+                        <p>You can also read our <a href="/guides/how-to-communicate-in-valorant-without-a-mic">guide to communicating in Valorant without a mic</a>, check the <a href="/docs/valorant-audio-settings.html">Valorant audio settings guide</a>, or browse the <a href="/faq.html">ValVoice FAQ</a>.</p>
+                        <div class="guide-next-actions">
+                            <a href="/download" class="btn-chamfer-primary">Download ValVoice</a>
+                            <a href="/docs/installation.html" class="btn-chamfer-secondary">Read Installation Guide</a>
+                        </div>
+                    </div>
+                </article>
+
+                <aside class="guide-toc" aria-label="On this page">
+                    <div class="guide-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#diagnose">1. Find the source first</a></li>
+                        <li><a href="#valorant-settings">2. Valorant voice &amp; Loopback Test</a></li>
+                        <li><a href="#team-vs-party">3. Team vs. Party voice chat</a></li>
+                        <li><a href="#ptt-keybinds">4. Push-to-Talk keybinds</a></li>
+                        <li><a href="#windows-permissions">5. Windows mic permissions</a></li>
+                        <li><a href="#windows-devices">6. Default devices &amp; Exclusive Mode</a></li>
+                        <li><a href="#headset-usb">7. Headset &amp; USB audio</a></li>
+                        <li><a href="#firewall-network">8. Firewall &amp; network routing</a></li>
+                        <li><a href="#checklist">9. Pre-match checklist</a></li>
+                        <li><a href="#riot-support">10. When to contact Riot Support</a></li>
+                        <li><a href="#faq">11. Frequently asked questions</a></li>
+                        <li><a href="#backup-comms">12. Backup text-to-speech comms</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>
