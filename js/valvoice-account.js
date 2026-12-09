@@ -375,7 +375,7 @@
               <span>Account &amp; Membership</span>
             </a>
             ${isFree ? `
-              <a href="/pricing.html#pricing-plans" class="vv-menu-item vv-menu-upgrade" role="menuitem">
+              <a href="/pricing#pricing-plans" class="vv-menu-item vv-menu-upgrade" role="menuitem">
                 <i class="fas fa-bolt"></i>
                 <span>Upgrade to Pro</span>
               </a>

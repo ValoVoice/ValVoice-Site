@@ -358,19 +358,19 @@ describe('Homepage Video SEO & Structured Data Correction', () => {
 
     const baselineUrls = [
       'https://valvoice.app/',
-      'https://valvoice.app/pricing.html',
+      'https://valvoice.app/pricing',
       'https://valvoice.app/download.html',
-      'https://valvoice.app/about.html',
-      'https://valvoice.app/faq.html',
-      'https://valvoice.app/privacy.html',
-      'https://valvoice.app/terms.html',
-      'https://valvoice.app/refund-policy.html',
-      'https://valvoice.app/cookie-policy.html',
+      'https://valvoice.app/about',
+      'https://valvoice.app/faq',
+      'https://valvoice.app/privacy',
+      'https://valvoice.app/terms',
+      'https://valvoice.app/refund-policy',
+      'https://valvoice.app/cookie-policy',
       'https://valvoice.app/docs/',
-      'https://valvoice.app/docs/installation.html',
-      'https://valvoice.app/docs/vb-cable-setup.html',
-      'https://valvoice.app/docs/valorant-audio-settings.html',
-      'https://valvoice.app/docs/troubleshooting.html',
+      'https://valvoice.app/docs/installation',
+      'https://valvoice.app/docs/vb-cable-setup',
+      'https://valvoice.app/docs/valorant-audio-settings',
+      'https://valvoice.app/docs/troubleshooting',
     ];
 
     const locs = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
