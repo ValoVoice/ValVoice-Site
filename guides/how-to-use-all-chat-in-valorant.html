@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>How to Use All Chat in Valorant: Team, Party &amp; Shortcuts | ValVoice</title>
+    <meta name="description" content="Learn how to use All Chat, Team Chat, and Party Chat in Valorant, including keyboard shortcuts, slash commands, switching channels with Tab, and muting enemy chat.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/how-to-use-all-chat-in-valorant">
+    <meta property="og:title" content="How to Use All Chat in Valorant: Team Chat, Party Chat and Messages">
+    <meta property="og:description" content="Learn how to use All Chat, Team Chat, and Party Chat in Valorant, including keyboard shortcuts, slash commands, switching channels with Tab, and muting enemy chat.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/how-to-use-all-chat-in-valorant">
+    <meta property="twitter:title" content="How to Use All Chat in Valorant: Team Chat, Party Chat and Messages">
+    <meta property="twitter:description" content="Learn how to use All Chat, Team Chat, and Party Chat in Valorant, including keyboard shortcuts, slash commands, switching channels with Tab, and muting enemy chat.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/how-to-use-all-chat-in-valorant">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "How to Use All Chat in Valorant: Team Chat, Party Chat and Messages",
+          "description": "Learn how to use All Chat, Team Chat, and Party Chat in Valorant, including keyboard shortcuts, slash commands, switching channels with Tab, and muting enemy chat.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/how-to-use-all-chat-in-valorant"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "How to Use All Chat in Valorant",
+              "item": "https://valvoice.app/guides/how-to-use-all-chat-in-valorant"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "How do you open All Chat in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Press Shift + Enter while in a match, or open chat with Enter and type /all followed by a space before your message."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can opponents see Team Chat or Party Chat?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Team Chat is visible only to the four players on your team, and Party Chat is visible only to friends in your pre-made party. Only All Chat is visible to the opposing team."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can you rebind the Enter key for Valorant text chat?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Valorant does not provide an in-game setting to rebind Enter for opening text chat, though you can rebind Voice Chat Push-to-Talk keys under Settings > Controls > Communication."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do you turn off All Chat from enemies?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Press Esc during a match, open the Match tab, and enable Mute all enemy text chat. That setting stays active across future matches until you turn it off."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        .guide-shell {
+            padding: 120px 0 56px;
+            background: var(--valorant-darker);
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.65);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .guide-hero {
+            max-width: 78ch;
+            margin-bottom: 40px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guide-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .guide-lead {
+            font-size: 1.125rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(220px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .guide-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.03rem;
+            line-height: 1.75;
+        }
+
+        .guide-article section {
+            padding: 0;
+        }
+
+        .guide-article h2 {
+            font-size: clamp(1.45rem, 2.5vw, 1.85rem);
+            line-height: 1.25;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .guide-article h3 {
+            font-size: 1.2rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+        }
+
+        .guide-article p {
+            margin-bottom: 16px;
+        }
+
+        .guide-article ul,
+        .guide-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .guide-article ul {
+            list-style: disc;
+        }
+
+        .guide-article ol {
+            list-style: decimal;
+        }
+
+        .guide-article li {
+            margin-bottom: 10px;
+        }
+
+        .guide-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guide-article a:hover {
+            color: #ffffff;
+        }
+
+        .guide-article a:focus-visible,
+        .guide-breadcrumb a:focus-visible,
+        .guide-toc a:focus-visible,
+        .guide-faq summary:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .guide-article kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            vertical-align: baseline;
+            white-space: nowrap;
+        }
+
+        .guide-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.85);
+        }
+
+        .guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.94rem;
+        }
+
+        .guide-table th,
+        .guide-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .guide-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .guide-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .guide-table code {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 0.9em;
+            white-space: nowrap;
+            color: #ffd6da;
+            background: rgba(255, 70, 85, 0.12);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .guide-note {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 70, 85, 0.24);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .guide-note-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .guide-note-icon {
+            color: #ff7a85;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .guide-note-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+        }
+
+        .guide-note p {
+            font-size: 0.97rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-note p:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-faq {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .guide-faq details {
+            background: rgba(18, 25, 38, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 14px;
+            padding: 16px 20px;
+        }
+
+        .guide-faq summary {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 1.02rem;
+            color: #ffffff;
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .guide-faq summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .guide-faq summary::after {
+            content: '+';
+            font-size: 1.15rem;
+            color: #ff7a85;
+            flex-shrink: 0;
+        }
+
+        .guide-faq details[open] summary::after {
+            content: '−';
+        }
+
+        .guide-faq details p {
+            margin-top: 12px;
+            margin-bottom: 0;
+            font-size: 0.97rem;
+            line-height: 1.68;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-resources {
+            margin-top: 28px;
+        }
+
+        .guide-resources h3 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 0.88rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: rgba(248, 249, 250, 0.72);
+        }
+
+        .guide-resources-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .guide-resource-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 12px 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.94rem;
+            color: #f8f9fa !important;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .guide-resource-link:hover {
+            border-color: rgba(255, 70, 85, 0.45);
+            background: rgba(255, 70, 85, 0.08);
+            color: #ffffff !important;
+        }
+
+        .guide-resource-link:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+        }
+
+        .guide-next-box {
+            margin-top: 32px;
+            padding: 26px 28px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .guide-next-box h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.35rem;
+            color: #ffffff;
+        }
+
+        .guide-next-box p {
+            margin-bottom: 0;
+            max-width: 62ch;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-next-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 20px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 28px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            text-decoration: none !important;
+            color: #ffffff !important;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 15px, 15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        .guide-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .guide-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .guide-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guide-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.72);
+            transition: color 0.2s ease;
+        }
+
+        .guide-toc a:hover,
+        .guide-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        @media (max-width: 960px) {
+            .guide-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .guide-toc {
+                position: static;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .guide-resources-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guide-shell {
+                padding: 104px 0 44px;
+            }
+
+            .guide-note {
+                padding: 18px;
+            }
+
+            .guide-next-box {
+                padding: 22px 20px;
+            }
+
+            .guide-next-actions {
+                flex-direction: column;
+            }
+
+            .guide-next-actions .btn-chamfer-primary,
+            .guide-next-actions .btn-chamfer-secondary {
+                width: 100%;
+                text-align: center;
+            }
+
+            .guide-table th,
+            .guide-table td {
+                padding: 10px 12px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">How to Use All Chat in Valorant</span>
+            </nav>
+
+            <div class="guide-hero">
+                <h1>How to Use All Chat in Valorant: Team Chat, Party Chat and Messages</h1>
+                <p class="guide-lead">Valorant separates in-game text messages into Team Chat, All Chat, Party Chat, and private whispers so your tactical callouts never leak to the enemy team. Here is how each channel works, the exact shortcuts to switch between them, and how to mute enemy chat when you want a quieter match.</p>
+            </div>
+
+            <div class="guide-layout">
+                <article class="guide-article">
+                    <section id="what-is-all-chat">
+                        <h2>What All Chat Means in Valorant</h2>
+                        <p><strong>All Chat</strong> is Valorant's match-wide text channel that broadcasts your message to every player in the lobby, including all five opponents. By contrast, <strong>Team Chat</strong> only reaches your teammates, and <strong>Party Chat</strong> only reaches the friends you queued with.</p>
+                        <p>Because opponents can read everything typed into All Chat, players normally reserve it for sportsmanship (such as <code>gg</code> or <code>glhf</code>), custom-game coordination, or brief banter, while keeping round plans and economy calls inside Team or Party Chat.</p>
+                    </section>
+
+                    <section id="channel-comparison">
+                        <h2>All Chat vs. Team Chat vs. Party Chat</h2>
+                        <p>Knowing which channel is active before you press <kbd>Enter</kbd> prevents accidental callout leaks.</p>
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Channel</th>
+                                        <th>Who sees it</th>
+                                        <th>Default shortcut / prefix</th>
+                                        <th>Best used for</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Team Chat</strong></td>
+                                        <td>Your team (randoms + party)</td>
+                                        <td><kbd>Enter</kbd> or <code>/team</code></td>
+                                        <td>Buy-phase plans, enemy damage, spike locations</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>All Chat</strong></td>
+                                        <td>All players (teammates + enemies)</td>
+                                        <td><kbd>Shift</kbd> + <kbd>Enter</kbd> or <code>/all</code></td>
+                                        <td><code>glhf</code>, <code>gg</code>, rematch or custom lobby notes</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Party Chat</strong></td>
+                                        <td>Only players in your queued party</td>
+                                        <td><code>/party</code> or <code>/p</code></td>
+                                        <td>Private messages with friends you queued with</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Whisper</strong></td>
+                                        <td>One specific friend</td>
+                                        <td><code>/w [Name#Tag]</code> or <code>/r</code></td>
+                                        <td>Direct messages with friends on your list</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="guide-table-note"><em>Note: Slash commands (<code>/party</code>, <code>/p</code>, <code>/w</code>, <code>/r</code>, and <code>/team</code>) and <kbd>Tab</kbd> channel cycling are community-documented client behaviors rather than officially published Riot Support keybind references, and availability depends on whether you are in a party, messaging an online friend, or in a live match.</em></p>
+                    </section>
+
+                    <section id="how-to-open-channels">
+                        <h2>How to Open and Send Messages in Each Channel</h2>
+
+                        <h3>Sending messages to teammates (Team Chat)</h3>
+                        <ol>
+                            <li>Press <kbd>Enter</kbd> to open the chat box in the bottom-left corner of the screen.</li>
+                            <li>Verify the channel label shows <strong>Team</strong>. If you were previously in Party or All Chat, type <code>/team</code> followed by a space, or cycle channels with <kbd>Tab</kbd>.</li>
+                            <li>Type your message and press <kbd>Enter</kbd> again to send.</li>
+                        </ol>
+
+                        <h3>Sending messages to everyone (All Chat)</h3>
+                        <ol>
+                            <li>Press <kbd>Shift</kbd> + <kbd>Enter</kbd> to open the chat box directly in <strong>All</strong> mode.</li>
+                            <li>Alternatively, press <kbd>Enter</kbd> and type <code>/all</code> followed by a space before your message.</li>
+                            <li>Type your message and press <kbd>Enter</kbd> to broadcast it to both teams.</li>
+                        </ol>
+
+                        <h3>Sending messages to your party (Party Chat)</h3>
+                        <ol>
+                            <li>Press <kbd>Enter</kbd> to open the chat input (available in the lobby, Agent Select, and during a match while you are in a party).</li>
+                            <li>In community-documented client behavior, type <code>/party</code> or <code>/p</code> followed by a space to target your pre-made party.</li>
+                            <li>Type your message and press <kbd>Enter</kbd> to send it exclusively to your party members.</li>
+                        </ol>
+                    </section>
+
+                    <section id="switching-channels">
+                        <h2>How to Switch Between Chat Channels Quickly</h2>
+                        <ul>
+                            <li><strong>Cycle with <kbd>Tab</kbd> (community-documented):</strong> While the chat input is open and focused during a match, pressing <kbd>Tab</kbd> is commonly reported to rotate through available channels (such as Team, Party, All, or active whispers). When the chat box is closed, <kbd>Tab</kbd> opens the scoreboard instead.</li>
+                            <li><strong>Jump straight to All Chat:</strong> Use <kbd>Shift</kbd> + <kbd>Enter</kbd> during a match whenever you want a single message to go to All Chat without leaving your default Team channel behind for the next message.</li>
+                            <li><strong>Reply to a friend's whisper (community-documented):</strong> Players commonly report using <code>/r</code> followed by a space to reply to the last friend whisper, or <code>/w [Name#Tag]</code> to message an online friend directly from the lobby or in-match.</li>
+                        </ul>
+                    </section>
+
+                    <section id="keybinds-and-muting">
+                        <h2>Chat Keybinds and Muting Controls</h2>
+                        <h3>Can you change text chat keybinds?</h3>
+                        <p>Valorant does <strong>not</strong> offer an in-game setting to rebind <kbd>Enter</kbd> for opening text chat. By contrast, voice communication Push-to-Talk keys (<kbd>V</kbd> for Team Voice and <kbd>U</kbd> for Party Voice) and <a href="https://support.riotgames.com/en-us/valorant/gameplay/ping-system" target="_blank" rel="noopener noreferrer">ping and radio wheel hotkeys</a> can be customized under <strong>Settings &gt; Controls &gt; Communication</strong>.</p>
+
+                        <h3>How to turn off All Chat from opponents</h3>
+                        <p>If enemy All Chat becomes distracting, you can disable it permanently:</p>
+                        <ol>
+                            <li>Press <kbd>Esc</kbd> during a match and open the <strong>Match</strong> tab.</li>
+                            <li>Toggle on <strong>Mute all enemy text chat</strong>.</li>
+                            <li>Optionally toggle <strong>Mute all team text chat</strong> right below it, or mute individual players from the scoreboard (<kbd>Tab</kbd>).</li>
+                        </ol>
+                        <p>For a full breakdown of individual scoreboard muting options, see <a href="/guides/how-to-mute-players-in-valorant">how to mute players in Valorant</a>.</p>
+                    </section>
+
+                    <section id="game-situations">
+                        <h2>How Chat Channels Behave in Different Match Situations</h2>
+                        <ul>
+                            <li><strong>Main lobby (before a match):</strong> Only <strong>Party Chat</strong> (if you are in a party) and friend <strong>Whispers</strong> are available, since no match team or enemy team exists yet.</li>
+                            <li><strong>Agent Select:</strong> <strong>Team Chat</strong> and <strong>Party Chat</strong> are active so you can coordinate agent picks. All Chat is unavailable during Agent Select because opponents are not in your pre-game chat.</li>
+                            <li><strong>Buy phase and live rounds:</strong> Team, Party, and All Chat all work. Keep tactical plans inside Team Chat so opponents never see your rotates or save rounds.</li>
+                            <li><strong>End of match and Deathmatch:</strong> All Chat works for post-match <code>gg</code> messages or warm-up chatter in Deathmatch.</li>
+                            <li><strong>Comms restrictions:</strong> If an account has an active penalty, Riot restricts text and voice chat across public channels. Read our guide on <a href="/guides/valorant-communication-restrictions">Valorant communication restrictions</a> to see how penalties affect each channel.</li>
+                        </ul>
+                    </section>
+
+                    <section id="etiquette-and-tips">
+                        <h2>Chat Etiquette and Practical Tips</h2>
+                        <ul>
+                            <li><strong>Double-check the channel prefix before sending:</strong> Typing an economy or flank callout into All Chat hands free information to the other team.</li>
+                            <li><strong>Keep tactical messages short:</strong> Share damage and position numbers during the buy phase or right after you are eliminated, rather than stopping mid-round.</li>
+                            <li><strong>Follow Riot's Community Code:</strong> Riot evaluates both text and voice chat for harassment and hate speech under the <a href="https://playvalorant.com/en-us/news/announcements/valorant-community-code/" target="_blank" rel="noopener noreferrer">Valorant Community Code</a>. Keep All Chat respectful and mute toxic players immediately instead of arguing.</li>
+                        </ul>
+
+                        <div class="guide-note">
+                            <div class="guide-note-header">
+                                <i class="fas fa-shield-alt guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">Making typed Team Chat audible without a mic</div>
+                            </div>
+                            <p>If you rely on Team or Party text chat and teammates miss your callouts during gunfights, <a href="/">ValVoice</a> is a Windows desktop tool that reads on-screen Valorant text chat using Windows Graphics Capture and Windows OCR, converts it into speech locally with Kyutai Pocket TTS or Windows SAPI, and routes the audio through VB-CABLE with automatic Push-to-Talk sync. ValVoice only voices messages you already typed and does not send messages, switch chat channels, or automate communication inside Valorant.</p>
+                        </div>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently Asked Questions</h2>
+                        <div class="guide-faq">
+                            <details>
+                                <summary>How do you open All Chat in Valorant?</summary>
+                                <p>Press Shift + Enter while in a match, or open chat with Enter and type /all followed by a space before your message.</p>
+                            </details>
+                            <details>
+                                <summary>Can opponents see Team Chat or Party Chat?</summary>
+                                <p>No. Team Chat is visible only to the four players on your team, and Party Chat is visible only to friends in your pre-made party. Only All Chat is visible to the opposing team.</p>
+                            </details>
+                            <details>
+                                <summary>Can you rebind the Enter key for Valorant text chat?</summary>
+                                <p>No. Valorant does not provide an in-game setting to rebind Enter for opening text chat, though you can rebind Voice Chat Push-to-Talk keys under Settings &gt; Controls &gt; Communication.</p>
+                            </details>
+                            <details>
+                                <summary>How do you turn off All Chat from enemies?</summary>
+                                <p>Press Esc during a match, open the Match tab, and enable Mute all enemy text chat. That setting stays active across future matches until you turn it off.</p>
+                            </details>
+                        </div>
+
+                        <div class="guide-resources">
+                            <h3>Related Guides</h3>
+                            <div class="guide-resources-grid">
+                                <a href="/guides/how-to-communicate-in-valorant-without-a-mic" class="guide-resource-link">Communicate Without a Mic</a>
+                                <a href="/guides/how-to-mute-players-in-valorant" class="guide-resource-link">How to Mute Players</a>
+                                <a href="/guides/valorant-text-to-speech-how-it-works" class="guide-resource-link">How Valorant TTS Works</a>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="guide-next-box">
+                        <h2>Want typed Team Chat spoken aloud?</h2>
+                        <p>If you prefer typing callouts in Team or Party chat, ValVoice converts on-screen Valorant text chat into spoken voice audio on Windows.</p>
+                        <div class="guide-next-actions">
+                            <a href="/download" class="btn-chamfer-primary">DOWNLOAD VALVOICE</a>
+                            <a href="/docs/installation.html" class="btn-chamfer-secondary">VIEW INSTALLATION GUIDE</a>
+                        </div>
+                    </div>
+                </article>
+
+                <aside class="guide-toc" aria-label="On this page">
+                    <div class="guide-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#what-is-all-chat">What All Chat means</a></li>
+                        <li><a href="#channel-comparison">All vs. Team vs. Party Chat</a></li>
+                        <li><a href="#how-to-open-channels">How to open each channel</a></li>
+                        <li><a href="#switching-channels">Switching channels quickly</a></li>
+                        <li><a href="#keybinds-and-muting">Keybinds and muting controls</a></li>
+                        <li><a href="#game-situations">Channel behavior in matches</a></li>
+                        <li><a href="#etiquette-and-tips">Etiquette and tips</a></li>
+                        <li><a href="#faq">Frequently asked questions</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>
