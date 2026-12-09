@@ -10,6 +10,66 @@
       "source": "/download",
       "destination": "https://github.com/ValoVoice/ValVoice-Releases/releases/latest/download/ValVoice-Setup.exe",
       "permanent": false
+    },
+    {
+      "source": "/about.html",
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/terms.html",
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/refund-policy.html",
+      "destination": "/refund-policy",
+      "permanent": true
+    },
+    {
+      "source": "/cookie-policy.html",
+      "destination": "/cookie-policy",
+      "permanent": true
+    },
+    {
+      "source": "/faq.html",
+      "destination": "/faq",
+      "permanent": true
+    },
+    {
+      "source": "/pricing.html",
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/privacy.html",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/docs/installation.html",
+      "destination": "/docs/installation",
+      "permanent": true
+    },
+    {
+      "source": "/docs/vb-cable-setup.html",
+      "destination": "/docs/vb-cable-setup",
+      "permanent": true
+    },
+    {
+      "source": "/docs/valorant-audio-settings.html",
+      "destination": "/docs/valorant-audio-settings",
+      "permanent": true
+    },
+    {
+      "source": "/docs/troubleshooting.html",
+      "destination": "/docs/troubleshooting",
+      "permanent": true
+    },
+    {
+      "source": "/docs/index.html",
+      "destination": "/docs/",
+      "permanent": true
     }
   ],
   "rewrites": [

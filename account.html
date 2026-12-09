@@ -37,8 +37,8 @@
                     <li><a href="/#features">Features</a></li>
                     <li><a href="/#how-it-works">How It Works</a></li>
                     <li><a href="/#testimonials">Testimonials</a></li>
-                    <li><a href="/pricing.html">Pricing</a></li>
-                    <li><a href="/faq.html">FAQ</a></li>
+                    <li><a href="/pricing">Pricing</a></li>
+                    <li><a href="/faq">FAQ</a></li>
                 </ul>
             </nav>
 
@@ -94,24 +94,24 @@
                     <h4>Quick Links</h4>
                     <ul class="footer-links">
                         <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
-                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
-                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/about"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/pricing"><i class="fas fa-chevron-right"></i> Pricing</a></li>
                         <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Legal</h4>
                     <ul class="footer-links">
-                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
-                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
-                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
-                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                        <li><a href="/privacy"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Support</h4>
                     <ul class="footer-links">
-                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/faq"><i class="fas fa-chevron-right"></i> FAQ</a></li>
                         <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
                         <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
                         <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
@@ -153,7 +153,7 @@
               <p>Access your Free, Pro, or Lifetime membership details, account ID, and subscription renewal information.</p>
               <div class="vv-account-actions">
                 <button type="button" id="vv-page-signin-btn" class="btn-val-primary">Sign In with Email</button>
-                <a href="/pricing.html" class="btn-val-neutral">View Plans</a>
+                <a href="/pricing" class="btn-val-neutral">View Plans</a>
               </div>
             </div>
           `;
@@ -512,7 +512,7 @@
               </div>
             </div>
             <div class="vv-hero-actions">
-              ${!isPro && !mgmt.available ? `<a href="/pricing.html#pricing-plans" class="btn-val-primary">Upgrade to Pro</a>` : ''}
+              ${!isPro && !mgmt.available ? `<a href="/pricing#pricing-plans" class="btn-val-primary">Upgrade to Pro</a>` : ''}
               ${mgmt.available ? `
                 <button type="button" id="vv-hero-manage-btn" class="btn-val-primary" ${busy ? 'disabled' : ''}>
                   ${_actionBusy === 'portal' ? '<i class="fas fa-spinner fa-spin"></i> Opening Portal...' : 'Manage Subscription'}

@@ -46,18 +46,18 @@ describe('1. HTML Canonical & Metadata Migration', () => {
   const htmlFiles = [
     { file: 'index.html', expectedPath: '/' },
     { file: 'download.html', expectedPath: '/download.html' },
-    { file: 'pricing.html', expectedPath: '/pricing.html' },
-    { file: 'about.html', expectedPath: '/about.html' },
-    { file: 'faq.html', expectedPath: '/faq.html' },
-    { file: 'privacy.html', expectedPath: '/privacy.html' },
-    { file: 'terms.html', expectedPath: '/terms.html' },
-    { file: 'refund-policy.html', expectedPath: '/refund-policy.html' },
-    { file: 'cookie-policy.html', expectedPath: '/cookie-policy.html' },
+    { file: 'pricing.html', expectedPath: '/pricing' },
+    { file: 'about.html', expectedPath: '/about' },
+    { file: 'faq.html', expectedPath: '/faq' },
+    { file: 'privacy.html', expectedPath: '/privacy' },
+    { file: 'terms.html', expectedPath: '/terms' },
+    { file: 'refund-policy.html', expectedPath: '/refund-policy' },
+    { file: 'cookie-policy.html', expectedPath: '/cookie-policy' },
     { file: 'docs/index.html', expectedPath: '/docs/' },
-    { file: 'docs/installation.html', expectedPath: '/docs/installation.html' },
-    { file: 'docs/troubleshooting.html', expectedPath: '/docs/troubleshooting.html' },
-    { file: 'docs/valorant-audio-settings.html', expectedPath: '/docs/valorant-audio-settings.html' },
-    { file: 'docs/vb-cable-setup.html', expectedPath: '/docs/vb-cable-setup.html' },
+    { file: 'docs/installation.html', expectedPath: '/docs/installation' },
+    { file: 'docs/troubleshooting.html', expectedPath: '/docs/troubleshooting' },
+    { file: 'docs/valorant-audio-settings.html', expectedPath: '/docs/valorant-audio-settings' },
+    { file: 'docs/vb-cable-setup.html', expectedPath: '/docs/vb-cable-setup' },
     { file: 'guides/valorant-text-to-speech-how-it-works.html', expectedPath: '/guides/valorant-text-to-speech-how-it-works' },
     { file: 'guides/valorant-voice-chat-not-working.html', expectedPath: '/guides/valorant-voice-chat-not-working' },
     { file: 'guides/valorant-push-to-talk-guide.html', expectedPath: '/guides/valorant-push-to-talk-guide' },
@@ -184,10 +184,10 @@ describe('3. Sitemap Migration', () => {
 
   test('sitemap contains all indexed pages', () => {
     const expectedPages = [
-      '/', '/pricing.html', '/download.html', '/about.html', '/faq.html',
-      '/privacy.html', '/terms.html', '/refund-policy.html', '/cookie-policy.html',
-      '/docs/', '/docs/installation.html', '/docs/vb-cable-setup.html',
-      '/docs/valorant-audio-settings.html', '/docs/troubleshooting.html',
+      '/', '/pricing', '/download.html', '/about', '/faq',
+      '/privacy', '/terms', '/refund-policy', '/cookie-policy',
+      '/docs/', '/docs/installation', '/docs/vb-cable-setup',
+      '/docs/valorant-audio-settings', '/docs/troubleshooting',
     ];
     for (const page of expectedPages) {
       assert.ok(sitemap.includes(`${CANONICAL_DOMAIN}${page}`),
@@ -581,5 +581,48 @@ describe('14. Public URL & Metadata Consistency Regressions', () => {
     const phase2b = readFile('phase2b.py');
     assert.ok(!phase2b.includes('https://valvoice.app/docs/index.html'), 'phase2b.py sitemap must use /docs/');
     assert.ok(phase2b.includes('https://valvoice.app/docs/'), 'phase2b.py sitemap must include /docs/');
+  });
+
+  test('vercel.json configures permanent clean-URL redirects without cleanUrls or redirect loops', () => {
+    const cfg = JSON.parse(readFile('vercel.json'));
+    assert.equal(cfg.cleanUrls, undefined, 'cleanUrls must not be enabled globally');
+
+    const downloadRedirect = cfg.redirects.find((r) => r.source === '/download');
+    assert.ok(downloadRedirect, '/download redirect must be preserved');
+    assert.equal(downloadRedirect.permanent, false, '/download redirect must remain permanent: false');
+    assert.ok(!cfg.redirects.some((r) => r.source === '/download.html'), '/download.html must not be redirected');
+
+    const expectedRedirects = [
+      ['/about.html', '/about'],
+      ['/terms.html', '/terms'],
+      ['/refund-policy.html', '/refund-policy'],
+      ['/cookie-policy.html', '/cookie-policy'],
+      ['/faq.html', '/faq'],
+      ['/pricing.html', '/pricing'],
+      ['/privacy.html', '/privacy'],
+      ['/docs/installation.html', '/docs/installation'],
+      ['/docs/vb-cable-setup.html', '/docs/vb-cable-setup'],
+      ['/docs/valorant-audio-settings.html', '/docs/valorant-audio-settings'],
+      ['/docs/troubleshooting.html', '/docs/troubleshooting'],
+      ['/docs/index.html', '/docs/'],
+    ];
+
+    for (const [source, destination] of expectedRedirects) {
+      const rule = cfg.redirects.find((r) => r.source === source);
+      assert.ok(rule, `Missing redirect for ${source}`);
+      assert.equal(rule.destination, destination);
+      assert.equal(rule.permanent, true, `Redirect for ${source} must be permanent: true`);
+    }
+
+    for (const [, destination] of expectedRedirects) {
+      if (destination !== '/docs/') {
+        const rewrite = cfg.rewrites.find((r) => r.source === destination);
+        assert.ok(rewrite, `Missing rewrite for ${destination}`);
+      }
+      assert.ok(
+        !cfg.redirects.some((r) => r.source === destination),
+        `Redirect source must not match clean destination ${destination} (loop prevention)`
+      );
+    }
   });
 });
