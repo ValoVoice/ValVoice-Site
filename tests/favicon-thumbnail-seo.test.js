@@ -45,6 +45,7 @@ const INDEXED_PAGES = [
   { file: 'guides/valorant-push-to-talk-guide.html', canonicalPath: '/guides/valorant-push-to-talk-guide' },
   { file: 'guides/how-to-mute-players-in-valorant.html', canonicalPath: '/guides/how-to-mute-players-in-valorant' },
   { file: 'guides/valorant-communication-restrictions.html', canonicalPath: '/guides/valorant-communication-restrictions' },
+  { file: 'guides/valorant-ping-system-guide.html', canonicalPath: '/guides/valorant-ping-system-guide' },
 ];
 
 const ALL_HTML_PAGES = [

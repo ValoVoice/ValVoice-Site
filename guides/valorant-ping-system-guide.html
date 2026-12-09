@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Ping System Guide: How to Ping, Use Ping Wheel and Communicate | ValVoice</title>
+    <meta name="description" content="Learn how to place direct pings, use the ping wheel, ping on the minimap or megamap, customize ping keybinds, and apply Patch 9.11 smoke and map ping rules in Valorant.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/valorant-ping-system-guide">
+    <meta property="og:title" content="Valorant Ping System Guide: How to Ping, Use Ping Wheel and Communicate">
+    <meta property="og:description" content="Learn how to place direct pings, use the ping wheel, ping on the minimap or megamap, customize ping keybinds, and apply Patch 9.11 smoke and map ping rules in Valorant.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/valorant-ping-system-guide">
+    <meta property="twitter:title" content="Valorant Ping System Guide: How to Ping, Use Ping Wheel and Communicate">
+    <meta property="twitter:description" content="Learn how to place direct pings, use the ping wheel, ping on the minimap or megamap, customize ping keybinds, and apply Patch 9.11 smoke and map ping rules in Valorant.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/valorant-ping-system-guide">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Valorant Ping System Guide: How to Ping, Use Ping Wheel and Communicate",
+          "description": "Learn how to place direct pings, use the ping wheel, ping on the minimap or megamap, customize ping keybinds, and apply Patch 9.11 smoke and map ping rules in Valorant.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/valorant-ping-system-guide"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Valorant Ping System Guide",
+              "item": "https://valvoice.app/guides/valorant-ping-system-guide"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What is the default ping key in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "The default ping key in Valorant is Z. Tap Z to place a direct ping where your crosshair is aiming, or hold Z to open the radial Ping Wheel."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do you ping on the minimap in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Press or hold M or Caps Lock to open the full tactical map, then left-click any site or choke point to place a map ping. Since Patch 9.11, map pings appear only on the minimap rather than in the 3D world."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Why do my pings stop on smokes instead of passing through?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "VALORANT Patch 9.11 updated in-world pings so smokes block them and place the marker on the smoke surface instead of allowing exact angle pings through vision blockers."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How do I change ping keybinds in Valorant?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Open Settings via Esc or the top-right gear icon, go to Controls > Communication, and rebind Ping, Ping Wheel, or individual direct ping shortcuts such as Caution and Need Support."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Why can I not ping for a few seconds after placing several pings?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Valorant enforces a ping rate limit to prevent spam. If you place too many pings in quick succession, the ping system briefly enters a cooldown before allowing new pings."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        ::selection {
+            background: rgba(255, 70, 85, 0.35);
+            color: #ffffff;
+        }
+
+        .ping-shell {
+            padding: 120px 0 64px;
+            background: var(--valorant-darker);
+        }
+
+        .ping-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.72);
+            margin-bottom: 24px;
+        }
+
+        .ping-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .ping-hero {
+            max-width: 76ch;
+            margin-bottom: 32px;
+        }
+
+        .ping-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .ping-lead {
+            font-size: 1.1rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .ping-quickref {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            margin: 28px 0 44px;
+            padding-bottom: 32px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .ping-quickref-item {
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 16px 20px;
+        }
+
+        .ping-quickref-label {
+            font-size: 0.85rem;
+            color: rgba(248, 249, 250, 0.68);
+            margin-bottom: 6px;
+        }
+
+        .ping-quickref-value {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .ping-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(230px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .ping-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.02rem;
+            line-height: 1.75;
+        }
+
+        .ping-article section {
+            padding: 0;
+        }
+
+        .ping-article h2 {
+            font-size: clamp(1.45rem, 2.5vw, 1.85rem);
+            line-height: 1.25;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .ping-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .ping-article h3 {
+            font-size: 1.18rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+        }
+
+        .ping-article p {
+            margin-bottom: 16px;
+        }
+
+        .ping-article ul,
+        .ping-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .ping-article ul {
+            list-style: disc;
+        }
+
+        .ping-article ol {
+            list-style: decimal;
+        }
+
+        .ping-article li {
+            margin-bottom: 10px;
+        }
+
+        .ping-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .ping-article a:hover {
+            color: #ffffff;
+        }
+
+        .ping-article a:focus-visible,
+        .ping-breadcrumb a:focus-visible,
+        .ping-toc a:focus-visible,
+        .ping-faq-item summary:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .ping-article kbd,
+        .ping-quickref kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 6px;
+            vertical-align: baseline;
+        }
+
+        .ping-steps {
+            list-style: none !important;
+            margin: 20px 0 28px !important;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            counter-reset: ping-step;
+        }
+
+        .ping-steps li {
+            counter-increment: ping-step;
+            position: relative;
+            padding: 16px 20px 16px 56px;
+            margin-bottom: 0;
+            background: rgba(18, 25, 38, 0.52);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+        }
+
+        .ping-steps li::before {
+            content: counter(ping-step);
+            position: absolute;
+            left: 16px;
+            top: 16px;
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: rgba(255, 70, 85, 0.16);
+            border: 1px solid rgba(255, 70, 85, 0.4);
+            color: #ffd6da;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .ping-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.9);
+        }
+
+        .ping-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+        }
+
+        .ping-table th,
+        .ping-table td {
+            padding: 13px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .ping-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .ping-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .ping-callout {
+            background: rgba(18, 25, 38, 0.65);
+            border: 1px solid rgba(118, 136, 197, 0.32);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .ping-callout-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+            margin-bottom: 8px;
+        }
+
+        .ping-callout p {
+            font-size: 0.96rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+            margin-bottom: 0;
+        }
+
+        .ping-faq-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin: 20px 0 32px;
+        }
+
+        .ping-faq-item {
+            background: rgba(18, 25, 38, 0.56);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .ping-faq-item summary {
+            cursor: pointer;
+            padding: 16px 20px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 1.03rem;
+            color: #ffffff;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .ping-faq-item summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .ping-faq-item summary::after {
+            content: '+';
+            font-size: 1.2rem;
+            color: #ff7a85;
+            flex-shrink: 0;
+        }
+
+        .ping-faq-item[open] summary::after {
+            content: '−';
+        }
+
+        .ping-faq-body {
+            padding: 0 20px 18px;
+            color: rgba(248, 249, 250, 0.86);
+            font-size: 0.96rem;
+            line-height: 1.65;
+        }
+
+        .ping-faq-body p:last-child {
+            margin-bottom: 0;
+        }
+
+        .ping-related {
+            margin-top: 32px;
+        }
+
+        .ping-related-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 14px;
+        }
+
+        .ping-related-link {
+            display: flex;
+            align-items: center;
+            padding: 14px 16px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: #f8f9fa !important;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .ping-related-link:hover {
+            border-color: rgba(255, 70, 85, 0.45);
+            background: rgba(255, 70, 85, 0.08);
+            color: #ffffff !important;
+        }
+
+        .ping-related-link:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+        }
+
+        .ping-subtle-note {
+            margin-top: 36px;
+            padding: 22px 24px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .ping-subtle-note h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.25rem;
+            color: #ffffff;
+        }
+
+        .ping-subtle-note p {
+            font-size: 0.96rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .ping-subtle-note p:last-child {
+            margin-bottom: 0;
+        }
+
+        .ping-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .ping-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .ping-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .ping-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.74);
+            transition: color 0.2s ease;
+        }
+
+        .ping-toc a:hover,
+        .ping-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        @media (max-width: 960px) {
+            .ping-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .ping-toc {
+                position: static;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .ping-quickref,
+            .ping-related-grid {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .ping-shell {
+                padding: 104px 0 48px;
+            }
+
+            .ping-steps li {
+                padding: 14px 16px 14px 50px;
+            }
+
+            .ping-steps li::before {
+                left: 14px;
+                top: 14px;
+            }
+
+            .ping-table th,
+            .ping-table td {
+                padding: 10px 12px;
+            }
+
+            .ping-callout,
+            .ping-subtle-note {
+                padding: 18px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="ping-shell">
+        <div class="container">
+            <nav class="ping-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Valorant Ping System Guide</span>
+            </nav>
+
+            <div class="ping-hero">
+                <h1>Valorant Ping System Guide: How to Ping, Use Ping Wheel and Communicate</h1>
+                <p class="ping-lead">Mark angles, call rotations on the tactical map, choose specific intents from the ping wheel, customize your keybinds, and work within Patch 9.11 smoke and map ping rules.</p>
+            </div>
+
+            <div class="ping-quickref" aria-label="Default Valorant ping controls">
+                <div class="ping-quickref-item">
+                    <div class="ping-quickref-label">Direct Ping &amp; Ping Wheel</div>
+                    <div class="ping-quickref-value"><kbd>Z</kbd> Tap or Hold</div>
+                </div>
+                <div class="ping-quickref-item">
+                    <div class="ping-quickref-label">Tactical Map / Megamap</div>
+                    <div class="ping-quickref-value"><kbd>M</kbd> or <kbd>Caps Lock</kbd></div>
+                </div>
+                <div class="ping-quickref-item">
+                    <div class="ping-quickref-label">Keybind Settings</div>
+                    <div class="ping-quickref-value">Controls &gt; Communication</div>
+                </div>
+            </div>
+
+            <div class="ping-layout">
+                <article class="ping-article">
+                    <section id="what-is-ping-system">
+                        <h2>What the Valorant Ping System Is and How It Works</h2>
+                        <p>Valorant's ping system lets you place visual markers with short audio cues for your team without speaking on a microphone or typing in chat. Every ping shows up for allies on the minimap, and direct in-world pings also appear in 3D space at the point where you aimed.</p>
+                        <p>In <a href="https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-9-11/" target="_blank" rel="noopener noreferrer">VALORANT Patch 9.11</a>, Riot updated two core ping rules for competitive clarity: pings placed on the tactical map now appear <strong>only on the minimap</strong> (no longer as 3D pillars in the world), and smokes block in-world pings so they land on the smoke's surface instead of passing through to an exact angle behind it.</p>
+                    </section>
+
+                    <section id="basic-ping">
+                        <h2>How to Place a Basic Direct Ping</h2>
+                        <p>Direct pings are context-aware and take a single keypress while keeping your eyes on the angle you are clearing:</p>
+                        <ol class="ping-steps">
+                            <li>Aim your crosshair at a doorway, corner, dropped Spike, or weapon on the ground.</li>
+                            <li>Tap <kbd>Z</kbd> (the default ping key) once and release immediately.</li>
+                            <li>Valorant places a marker at the point of impact and plays a subtle audio cue. Aiming at a dropped weapon, Spike, or visible enemy automatically adapts the marker to match what you targeted.</li>
+                        </ol>
+                    </section>
+
+                    <section id="ping-wheel">
+                        <h2>How to Use the Ping Wheel and Categories</h2>
+                        <p>When a generic marker is not specific enough, the radial Ping Wheel lets you attach clear tactical intent to your ping. Per <a href="https://support.riotgames.com/en-us/valorant/gameplay/ping-system" target="_blank" rel="noopener noreferrer">Riot's Ping System documentation</a>, the wheel organizes options into three categories: <strong>Combat</strong>, <strong>Social</strong>, and <strong>Strategic</strong>.</p>
+                        <ol class="ping-steps">
+                            <li>Aim toward the spot you want to mark and press and hold <kbd>Z</kbd> (or your assigned Ping Wheel key).</li>
+                            <li>While holding the key, scroll your mouse wheel if you want to cycle between the <strong>Combat</strong>, <strong>Social</strong>, and <strong>Strategic</strong> categories.</li>
+                            <li>Move your mouse toward the intent you want and release the key to place the ping, or right-click to cancel without placing anything.</li>
+                        </ol>
+                    </section>
+
+                    <section id="ping-types">
+                        <h2>Ping Types and Their Purposes</h2>
+                        <p>Using specific intents helps teammates understand whether you are asking for help, rotating, or warning them about utility or an uncleared angle.</p>
+
+                        <div class="ping-table-wrap">
+                            <table class="ping-table">
+                                <thead>
+                                    <tr>
+                                        <th>Ping Type</th>
+                                        <th>How to Trigger</th>
+                                        <th>When to Use It</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Location / Context Ping</td>
+                                        <td>Tap <kbd>Z</kbd></td>
+                                        <td>Marks an exact angle, dropped weapon, or Spike location in 3D space.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Caution</td>
+                                        <td>Ping Wheel or direct bind</td>
+                                        <td>Warns allies about an enemy trap, utility setup, or likely lurk angle.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>On My Way</td>
+                                        <td>Ping Wheel or direct bind</td>
+                                        <td>Signals that you are rotating toward a site, choke point, or teammate.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Need Support</td>
+                                        <td>Ping Wheel or direct bind</td>
+                                        <td>Requests backup, utility, or a trade partner before peeking or holding.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Watching Here</td>
+                                        <td>Ping Wheel or direct bind</td>
+                                        <td>Shows teammates which doorway or flank you are actively covering.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="minimap-pings">
+                        <h2>How to Ping Locations on the Minimap</h2>
+                        <p>When you need to call a rotation across the map or give info after being eliminated, use the full tactical map (megamap):</p>
+                        <ol class="ping-steps">
+                            <li>Press or hold <kbd>M</kbd> or <kbd>Caps Lock</kbd> (default megamap keys) to open the full map view.</li>
+                            <li>Left-click any site, lane, or choke point on the map to place a minimap ping, or hold left-click and drag to select an intent from the map ping wheel.</li>
+                            <li>Right-click or close the map to cancel without placing a ping.</li>
+                        </ol>
+
+                        <div class="ping-callout">
+                            <div class="ping-callout-title">Patch 9.11 map ping behavior</div>
+                            <p>Pings placed on the tactical map display on the minimap with dedicated visuals and audio cues, and no longer project as 3D pillars in the live game world. Use direct line-of-sight pings (<kbd>Z</kbd>) when you need a 3D world marker.</p>
+                        </div>
+                    </section>
+
+                    <section id="enemy-and-danger">
+                        <h2>Communicating Enemy Locations and Danger</h2>
+                        <p>When you spot an enemy or hear footsteps behind a corner, tap <kbd>Z</kbd> near their position to drop a red danger marker, or use <strong>Caution</strong> from the ping wheel on common off-angles.</p>
+                        <p>Because smokes now stop in-world pings on the surface of the smoke (Patch 9.11), avoid trying to line up 3D wallbang pings through vision blockers. Instead, ping the edge of the smoke you are watching or open the tactical map (<kbd>M</kbd>) to mark the general area on the minimap for your team.</p>
+                    </section>
+
+                    <section id="change-keybinds">
+                        <h2>How to Change Ping Keybinds</h2>
+                        <p>If reaching <kbd>Z</kbd> interferes with your <kbd>W</kbd>/<kbd>A</kbd>/<kbd>S</kbd>/<kbd>D</kbd> fingers, rebind your ping controls to a thumb key or mouse button:</p>
+                        <ol class="ping-steps">
+                            <li>Press <kbd>Esc</kbd> (or click the top-right gear icon) and open <strong>Settings &gt; Controls &gt; Communication</strong>.</li>
+                            <li>Locate <strong>Ping</strong> and <strong>Ping Wheel</strong>, click the binding slot, and press your preferred key or side mouse button (<kbd>MB4</kbd> / <kbd>MB5</kbd>).</li>
+                            <li>Optionally bind individual high-frequency pings such as <strong>Caution</strong> or <strong>Need Support</strong> to dedicated keys so you can trigger them in one tap without opening the radial wheel.</li>
+                        </ol>
+                    </section>
+
+                    <section id="effective-pings">
+                        <h2>Using Pings Effectively With Teammates</h2>
+                        <ul>
+                            <li><strong>Place one clear ping instead of spamming:</strong> One well-placed marker communicates the angle cleanly; rapid repeated pings trigger ping cooldowns and distract teammates holding angles.</li>
+                            <li><strong>Combine setup and reaction pings:</strong> Mark your initial sightline with <strong>Watching Here</strong> during the buy phase, then use <strong>Caution</strong> or <strong>Need Support</strong> if enemies pressure your site.</li>
+                            <li><strong>Pair pings with short comms:</strong> If you use voice or text chat, a quick ping plus a two-word callout gives teammates both direction and audio context. For more non-verbal options, see our <a href="/guides/how-to-communicate-in-valorant-without-a-mic">guide to communicating in Valorant without a mic</a>.</li>
+                        </ul>
+                    </section>
+
+                    <section id="limitations-and-problems">
+                        <h2>Ping System Limitations and Common Problems</h2>
+                        <ul>
+                            <li><strong>Ping rate limit cooldown:</strong> Placing several pings in quick succession triggers a brief anti-spam lockout where new pings are blocked for a few seconds.</li>
+                            <li><strong>Smokes block 3D pings:</strong> Since Patch 9.11, in-world pings land on the front surface of smokes rather than passing through to geometry behind them.</li>
+                            <li><strong>Map pings do not show in 3D view:</strong> Pings placed via <kbd>M</kbd> or <kbd>Caps Lock</kbd> appear on the minimap only, not as floating 3D markers.</li>
+                            <li><strong>Teammates muted your pings:</strong> If allies ignore your markers, remember that players can mute individual teammates' pings from the <kbd>Esc</kbd> scoreboard; see <a href="/guides/how-to-mute-players-in-valorant">how to mute players in Valorant</a> for how those toggles work.</li>
+                            <li><strong>Wheel opens when you meant to tap:</strong> Holding the <kbd>Z</kbd> key slightly too long opens the Ping Wheel instead of placing a quick direct ping. Right-click to cancel or rebind <strong>Ping</strong> and <strong>Ping Wheel</strong> to separate keys.</li>
+                        </ul>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently Asked Questions</h2>
+                        <div class="ping-faq-list">
+                            <details class="ping-faq-item">
+                                <summary>What is the default ping key in Valorant?</summary>
+                                <div class="ping-faq-body">
+                                    <p>The default ping key in Valorant is <kbd>Z</kbd>. Tap <kbd>Z</kbd> to place a direct ping where your crosshair is aiming, or hold <kbd>Z</kbd> to open the radial Ping Wheel.</p>
+                                </div>
+                            </details>
+
+                            <details class="ping-faq-item">
+                                <summary>How do you ping on the minimap in Valorant?</summary>
+                                <div class="ping-faq-body">
+                                    <p>Press or hold <kbd>M</kbd> or <kbd>Caps Lock</kbd> to open the full tactical map, then left-click any site or choke point to place a map ping. Since Patch 9.11, map pings appear only on the minimap rather than in the 3D world.</p>
+                                </div>
+                            </details>
+
+                            <details class="ping-faq-item">
+                                <summary>Why do my pings stop on smokes instead of passing through?</summary>
+                                <div class="ping-faq-body">
+                                    <p>VALORANT Patch 9.11 updated in-world pings so smokes block them and place the marker on the smoke surface instead of allowing exact angle pings through vision blockers.</p>
+                                </div>
+                            </details>
+
+                            <details class="ping-faq-item">
+                                <summary>How do I change ping keybinds in Valorant?</summary>
+                                <div class="ping-faq-body">
+                                    <p>Open <strong>Settings</strong> via <kbd>Esc</kbd> or the top-right gear icon, go to <strong>Controls &gt; Communication</strong>, and rebind <strong>Ping</strong>, <strong>Ping Wheel</strong>, or individual direct ping shortcuts such as <strong>Caution</strong> and <strong>Need Support</strong>.</p>
+                                </div>
+                            </details>
+
+                            <details class="ping-faq-item">
+                                <summary>Why can I not ping for a few seconds after placing several pings?</summary>
+                                <div class="ping-faq-body">
+                                    <p>Valorant enforces a ping rate limit to prevent spam. If you place too many pings in quick succession, the ping system briefly enters a cooldown before allowing new pings.</p>
+                                </div>
+                            </details>
+                        </div>
+                    </section>
+
+                    <section class="ping-related" aria-label="Related Valorant communication guides">
+                        <h2>Related Valorant Communication Guides</h2>
+                        <div class="ping-related-grid">
+                            <a href="/guides/how-to-communicate-in-valorant-without-a-mic" class="ping-related-link">How to Communicate in Valorant Without a Mic</a>
+                            <a href="/guides/valorant-push-to-talk-guide" class="ping-related-link">Valorant Push-to-Talk: Setup and Settings</a>
+                            <a href="/guides/how-to-mute-players-in-valorant" class="ping-related-link">How to Mute Players in Valorant</a>
+                            <a href="/guides/valorant-voice-chat-not-working" class="ping-related-link">Valorant Voice Chat Not Working</a>
+                        </div>
+                    </section>
+
+                    <aside class="ping-subtle-note" aria-label="Optional text-to-speech tool">
+                        <h2>Want typed callouts heard alongside your pings?</h2>
+                        <p>Pings mark locations fast, while <a href="/">ValVoice</a> is an optional Windows desktop tool for players who prefer typing in-game text chat: it reads your typed chat with Windows Graphics Capture and Windows OCR, converts it to speech locally via Kyutai Pocket TTS (29 Valorant agent voices) or Windows SAPI, and routes audio through VB-CABLE with automatic Push-to-Talk synchronization. ValVoice does not replace Valorant's ping system or control in-game ping behavior.</p>
+                    </aside>
+                </article>
+
+                <aside class="ping-toc" aria-label="On this page">
+                    <div class="ping-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#what-is-ping-system">How the ping system works</a></li>
+                        <li><a href="#basic-ping">Placing a basic ping</a></li>
+                        <li><a href="#ping-wheel">Using the ping wheel</a></li>
+                        <li><a href="#ping-types">Ping types and purposes</a></li>
+                        <li><a href="#minimap-pings">Minimap and megamap pings</a></li>
+                        <li><a href="#enemy-and-danger">Enemy and danger pings</a></li>
+                        <li><a href="#change-keybinds">Changing ping keybinds</a></li>
+                        <li><a href="#effective-pings">Using pings effectively</a></li>
+                        <li><a href="#limitations-and-problems">Limitations and problems</a></li>
+                        <li><a href="#faq">Frequently asked questions</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>

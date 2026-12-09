@@ -88,6 +88,10 @@
     {
       "source": "/guides/valorant-communication-restrictions",
       "destination": "/guides/valorant-communication-restrictions.html"
+    },
+    {
+      "source": "/guides/valorant-ping-system-guide",
+      "destination": "/guides/valorant-ping-system-guide.html"
     }
   ]
 }
