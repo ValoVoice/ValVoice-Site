@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Text Chat Not Working: Causes and Fixes | ValVoice</title>
+    <meta name="description" content="Fix Valorant text chat not working on Windows: check Team vs. Party channels, mute and filter settings, Comms Restrictions, Windows keyboard and IME issues, and Riot service status.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/valorant-text-chat-not-working">
+    <meta property="og:title" content="Valorant Text Chat Not Working: Causes and Fixes">
+    <meta property="og:description" content="Fix Valorant text chat not working on Windows: check Team vs. Party channels, mute and filter settings, Comms Restrictions, Windows keyboard and IME issues, and Riot service status.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/valorant-text-chat-not-working">
+    <meta property="twitter:title" content="Valorant Text Chat Not Working: Causes and Fixes">
+    <meta property="twitter:description" content="Fix Valorant text chat not working on Windows: check Team vs. Party channels, mute and filter settings, Comms Restrictions, Windows keyboard and IME issues, and Riot service status.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/valorant-text-chat-not-working">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Valorant Text Chat Not Working: Causes and Fixes",
+          "description": "Step-by-step troubleshooting guide for Valorant text chat issues on Windows, covering Team vs. Party channels, mute and filter settings, communication restrictions, keyboard and IME fixes, and Riot service status.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/valorant-text-chat-not-working"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Valorant Text Chat Not Working",
+              "item": "https://valvoice.app/guides/valorant-text-chat-not-working"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Why can I type in Party chat but not Team or All chat?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Team chat is only active once you are in Agent Select or a live match, whereas Party chat works in pre-game lobbies. Inside a match, press Enter for Team chat, Shift + Enter for All chat, or type /team, /party, and /all to switch channels."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Why are enemy or teammate messages hidden or replaced with asterisks?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Check Match settings by pressing Esc in-game to see if Mute Enemy Text Chat or individual player text mutes are enabled, and check Settings > Controls > Communication > Text Chat for Explicit Language Filter and Muted Words List."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does a Valorant Comms Restriction disable text chat too?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Under Riot Games Support's Comms Restrictions policy, a Comms Restriction blocks both voice chat and text chat in Valorant for the penalty duration."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Why does typing freeze or stop working in Valorant with a CJK keyboard?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "The newer Windows Microsoft IME can conflict with full-screen games when typing in Japanese, Chinese, or Korean. Enabling Use previous version of Microsoft IME in Windows Time & language settings is an official Microsoft compatibility workaround that often resolves in-game IME typing issues."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        ::selection {
+            background: rgba(255, 70, 85, 0.35);
+            color: #ffffff;
+        }
+
+        .guide-shell {
+            padding: 120px 0 56px;
+            background: var(--valorant-darker);
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.72);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .guide-hero {
+            max-width: 78ch;
+            margin-bottom: 40px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guide-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .guide-lead {
+            font-size: 1.1rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(220px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .guide-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.03rem;
+            line-height: 1.75;
+        }
+
+        .guide-article section {
+            padding: 0;
+        }
+
+        .guide-article h2 {
+            font-size: clamp(1.65rem, 2.8vw, 2.1rem);
+            line-height: 1.22;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .guide-article h3 {
+            font-size: 1.2rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article p {
+            margin-bottom: 16px;
+        }
+
+        .guide-article ul,
+        .guide-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .guide-article ul {
+            list-style: disc;
+        }
+
+        .guide-article ol {
+            list-style: decimal;
+        }
+
+        .guide-article li {
+            margin-bottom: 10px;
+        }
+
+        .guide-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guide-article a:hover {
+            color: #ffffff;
+        }
+
+        .guide-article a:focus-visible,
+        .guide-breadcrumb a:focus-visible,
+        .guide-toc a:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .guide-article kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 6px;
+            vertical-align: baseline;
+        }
+
+        .guide-article code {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 0.9em;
+            color: #ffd6da;
+            background: rgba(255, 70, 85, 0.12);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .step-block {
+            background: rgba(18, 25, 38, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 24px 26px;
+            margin: 24px 0;
+        }
+
+        .step-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .step-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(255, 70, 85, 0.16);
+            border: 1px solid rgba(255, 70, 85, 0.4);
+            color: #ffd6da;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.82rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+
+        .step-header h3 {
+            margin: 0;
+            font-size: 1.2rem;
+            color: #ffffff;
+        }
+
+        .step-why {
+            font-size: 0.95rem;
+            color: rgba(248, 249, 250, 0.8);
+            margin-bottom: 14px;
+        }
+
+        .step-block ol,
+        .step-block ul {
+            margin-bottom: 0;
+        }
+
+        .guide-note {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 70, 85, 0.28);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .guide-note--neutral {
+            border-color: rgba(118, 136, 197, 0.32);
+        }
+
+        .guide-note-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .guide-note-icon {
+            color: #ff7a85;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .guide-note--neutral .guide-note-icon {
+            color: #9caae0;
+        }
+
+        .guide-note-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+        }
+
+        .guide-note p,
+        .guide-note ul {
+            font-size: 0.97rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-note p:last-child,
+        .guide-note ul:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.85);
+        }
+
+        .guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.95rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .guide-table th,
+        .guide-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .guide-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .guide-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .checklist-card {
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 22px 24px;
+            margin: 20px 0 28px;
+        }
+
+        .checklist-list {
+            list-style: none !important;
+            margin: 0 !important;
+            padding: 0;
+            display: grid;
+            gap: 12px;
+        }
+
+        .checklist-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 0;
+        }
+
+        .checklist-icon {
+            color: #ff7a85;
+            margin-top: 4px;
+            flex-shrink: 0;
+        }
+
+        .faq-list {
+            display: grid;
+            gap: 16px;
+            margin: 20px 0 28px;
+        }
+
+        .faq-item {
+            background: rgba(18, 25, 38, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 20px 24px;
+        }
+
+        .faq-item h3 {
+            margin-top: 0;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+
+        .faq-item p:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-resources {
+            margin-top: 28px;
+        }
+
+        .guide-resources h3 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 0.95rem;
+            color: rgba(248, 249, 250, 0.82);
+        }
+
+        .guide-resources-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .guide-resource-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 12px 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.94rem;
+            color: #f8f9fa !important;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .guide-resource-link:hover {
+            border-color: rgba(255, 70, 85, 0.45);
+            background: rgba(255, 70, 85, 0.08);
+            color: #ffffff !important;
+        }
+
+        .guide-resource-link:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+        }
+
+        .guide-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .guide-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .guide-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guide-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.78);
+            transition: color 0.2s ease;
+        }
+
+        .guide-toc a:hover,
+        .guide-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        .guide-next-box {
+            margin-top: 32px;
+            padding: 28px 30px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .guide-next-box h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.45rem;
+            color: #ffffff;
+        }
+
+        .guide-next-box p {
+            margin-bottom: 14px;
+            max-width: 64ch;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-next-box p:last-of-type {
+            margin-bottom: 0;
+        }
+
+        .guide-next-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 22px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 28px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            text-decoration: none !important;
+            color: #ffffff !important;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 15px, 15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn-chamfer-primary,
+            .btn-chamfer-secondary,
+            .guide-resource-link,
+            .guide-toc a {
+                transition: none;
+            }
+        }
+
+        @media (max-width: 960px) {
+            .guide-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .guide-toc {
+                position: static;
+                order: -1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .guide-resources-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guide-shell {
+                padding: 104px 0 44px;
+            }
+
+            .step-block,
+            .guide-note,
+            .checklist-card,
+            .faq-item {
+                padding: 18px;
+            }
+
+            .guide-next-box {
+                padding: 22px 20px;
+            }
+
+            .guide-next-actions {
+                flex-direction: column;
+            }
+
+            .guide-next-actions .btn-chamfer-primary,
+            .guide-next-actions .btn-chamfer-secondary {
+                width: 100%;
+                text-align: center;
+            }
+
+            .guide-table th,
+            .guide-table td {
+                padding: 10px 12px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Valorant Text Chat Not Working</span>
+            </nav>
+
+            <div class="guide-hero">
+                <h1>Valorant Text Chat Not Working: Causes and Fixes</h1>
+                <p class="guide-lead">When text chat stops working in Valorant, the cause is usually one of four things: a channel or mute setting, an active Comms Restriction on your Riot account, a Windows keyboard or IME input conflict, or a temporary chat-service disconnect. Follow these steps in order to find out which one is blocking your messages.</p>
+            </div>
+
+            <div class="guide-layout">
+                <article class="guide-article">
+                    <section id="diagnose">
+                        <h2>Find why your text chat is not working</h2>
+                        <p>Text chat failures are not always account bans. Before assuming you are chat-restricted, match your symptom to the most likely cause below:</p>
+
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>What you see in Valorant</th>
+                                        <th>Most likely cause</th>
+                                        <th>Start at</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Party chat works, but Team or All chat does not open or send</td>
+                                        <td>Lobby vs. match channel rules, or wrong shortcut (<kbd>Enter</kbd> vs. <kbd>Shift</kbd> + <kbd>Enter</kbd>)</td>
+                                        <td><a href="#open-text-chat">Step 1: Channels &amp; controls</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Messages appear as <code>***</code>, or enemy/teammate chat is missing</td>
+                                        <td>Explicit Language Filter, Muted Words List, or Match mute checkboxes</td>
+                                        <td><a href="#mute-filter-settings">Step 2: Mutes &amp; filters</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Chat box is locked and a penalty notice appears</td>
+                                        <td>Active Comms Restriction on your Riot account</td>
+                                        <td><a href="#comms-restrictions">Comms Restrictions</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Pressing <kbd>Enter</kbd> does nothing, or typing locks up</td>
+                                        <td>Overlay focus conflict, stuck modifier key, or CJK Microsoft IME conflict</td>
+                                        <td><a href="#keyboard-ime">Step 3: Keyboard &amp; IME</a></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Chat shows unavailable for everyone or fails to load in lobby</td>
+                                        <td>Riot chat service outage, stalled Riot Client, or firewall block</td>
+                                        <td><a href="#client-network">Step 4: Client &amp; Riot status</a></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="open-text-chat">
+                        <h2>Open text chat and switch between Team, Party, and All chat</h2>
+                        <p>Valorant separates text chat into three channels, and not all channels are available in every screen.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 1</span>
+                                <h3>Verify how to open and switch text channels</h3>
+                            </div>
+                            <p class="step-why">Why this matters: Team chat only exists during Agent Select and live matches, so trying to send Team messages from the home lobby will not work.</p>
+                            <ol>
+                                <li>Press <kbd>Enter</kbd> to open the chat box. Inside a match, this defaults to <strong>Team Chat</strong> (visible only to your team).</li>
+                                <li>Press <kbd>Shift</kbd> + <kbd>Enter</kbd> inside a match to switch to <strong>All Chat</strong> (visible to both teams).</li>
+                                <li>To switch channels manually inside the chat input box, type <code>/team</code> for Team Chat, <code>/party</code> (or <code>/p</code>) for <strong>Party Chat</strong> (your pre-made group), or <code>/all</code> for All Chat.</li>
+                                <li>Check which channel label appears next to your cursor before pressing <kbd>Enter</kbd> to send.</li>
+                            </ol>
+                        </div>
+
+                        <h3 id="team-vs-party">Team chat vs. Party chat</h3>
+                        <ul>
+                            <li><strong>Party chat</strong> works in the pre-game lobby and during matches, and only reaches players in your pre-made party.</li>
+                            <li><strong>Team chat</strong> works in Agent Select and during matches, and reaches all teammates on your side.</li>
+                        </ul>
+                        <p>If your friends can read your messages while random teammates never reply, check that your chat prompt is set to <strong>Team</strong> rather than <strong>Party</strong>.</p>
+                    </section>
+
+                    <section id="mute-filter-settings">
+                        <h2>Check if text chat is muted or filtered</h2>
+                        <p>Valorant lets you silence enemy chat, individual players, or specific words without showing an error message.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 2</span>
+                                <h3>Inspect in-match mutes and Communication settings</h3>
+                            </div>
+                            <p class="step-why">Why this matters: A single toggled checkbox in the Match menu or Text Chat filter can hide enemy messages or mask words with asterisks.</p>
+                            <ol>
+                                <li>During a match, press <kbd>Esc</kbd> and open the <strong>Match</strong> tab.</li>
+                                <li>Check whether <strong>Mute Enemy Text Chat</strong> is enabled, and check the text-chat mute boxes next to individual players on the scoreboard.</li>
+                                <li>Open <strong>Settings &gt; Controls &gt; Communication</strong> and scroll to the <strong>Text Chat</strong> section.</li>
+                                <li>Review <strong>Explicit Language Filter</strong> and your <strong>Muted Words List</strong> to confirm normal callouts are not being filtered out.</li>
+                            </ol>
+                        </div>
+                        <p>For full details on managing individual player mutes and unmuting teammates, see our <a href="/guides/how-to-mute-players-in-valorant">guide to muting players in Valorant</a>.</p>
+                    </section>
+
+                    <section id="comms-restrictions">
+                        <h2>Check whether a communication restriction is active</h2>
+                        <p>Under Riot Games' <a href="https://support.riotgames.com/en-us/valorant/penalties/comms-restrictions-and-audio-retention" target="_blank" rel="noopener noreferrer">Comms Restrictions and Audio Retention</a> policy, an active <strong>Comms Restriction</strong> disables both voice chat and text chat in Valorant for a set duration (1, 3, 7, 14, or 365 days).</p>
+                        <p>Do not assume every broken text box is a ban. Look for an in-client penalty notice, check whether Competitive queues are locked, or sign in at <a href="https://support.riotgames.com/en-us/riot/bans-and-reports" target="_blank" rel="noopener noreferrer">Riot Games Bans and Reports</a>. If you confirm a penalty is active, read our <a href="/guides/valorant-communication-restrictions">Valorant communication restrictions guide</a> for documented durations and appeal steps.</p>
+                    </section>
+
+                    <section id="keyboard-ime">
+                        <h2>Fix keyboard, display mode, and Windows IME input issues</h2>
+                        <p>If your account has no restriction and chat is not muted, yet pressing <kbd>Enter</kbd> fails to open chat or typing freezes mid-word, check for focus conflicts, keyboard layout switches, or IME compatibility issues.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 3</span>
+                                <h3>Check keyboard input, overlays, and Microsoft IME compatibility</h3>
+                            </div>
+                            <p class="step-why">Why this matters: Background overlays can steal focus from the game window, and Microsoft documents a compatibility mode for newer CJK IMEs that conflict with full-screen games.</p>
+                            <ol>
+                                <li><strong>Test <kbd>Enter</kbd> outside Valorant and check your layout:</strong> Open Notepad or a browser to confirm <kbd>Enter</kbd> works normally, and press <kbd>Win</kbd> + <kbd>Space</kbd> to verify you have not accidentally switched keyboard layouts. If pressing <kbd>Enter</kbd> toggles Valorant between fullscreen and windowed mode, tap <kbd>Alt</kbd> once to release a stuck modifier key.</li>
+                                <li><strong>Test display mode and overlays:</strong> Switch between <strong>Fullscreen</strong> and <strong>Windowed Fullscreen</strong> in Valorant's Video settings, and temporarily close third-party overlays (such as Discord or GPU overlays) that may capture <kbd>Enter</kbd> or window focus.</li>
+                                <li><strong>For Japanese, Chinese, or Korean IME users (Microsoft compatibility workaround):</strong> If typing freezes or flickers when using a CJK Microsoft IME, open <strong>Settings</strong> (<kbd>Win</kbd> + <kbd>I</kbd>) &gt; <strong>Time &amp; language &gt; Language &amp; region</strong>, open <strong>Language options</strong> for that language, open <strong>Keyboard options &gt; General</strong> under Microsoft IME, and turn on <strong>Use previous version of Microsoft IME</strong>.</li>
+                            </ol>
+                        </div>
+
+                        <div class="guide-note guide-note--neutral">
+                            <div class="guide-note-header">
+                                <i class="fas fa-keyboard guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">Optional general Windows keyboard check</div>
+                            </div>
+                            <p>If keys feel delayed or unresponsive across Windows as well as in Valorant, check <strong>Settings &gt; Accessibility &gt; Keyboard</strong> (Windows 11) or <strong>Settings &gt; Ease of Access &gt; Keyboard</strong> (Windows 10) to confirm <strong>Sticky keys</strong>, <strong>Filter keys</strong>, and <strong>Toggle keys</strong> were not turned on accidentally. This is a general Windows accessibility check rather than a Valorant-specific fix. For OS-level keyboard troubleshooting, see <a href="https://support.microsoft.com/windows" target="_blank" rel="noopener noreferrer">Microsoft Windows Support</a>.</p>
+                        </div>
+                    </section>
+
+                    <section id="client-network">
+                        <h2>Separate a local client issue from a Riot service outage</h2>
+                        <p>If your chat box shows a disconnect notice, messages fail to appear for everyone in your party, or the friends/social list refuses to load, check whether the problem is on Riot's servers before changing local network settings.</p>
+
+                        <div class="step-block">
+                            <div class="step-header">
+                                <span class="step-badge">Step 4</span>
+                                <h3>Check Riot Service Status and restart the Riot Client</h3>
+                            </div>
+                            <p class="step-why">Why this matters: Valorant's chat and social services can experience regional outages independently of match servers, and a clean tray exit clears stalled client sessions.</p>
+                            <ol>
+                                <li>Open the official <a href="https://status.riotgames.com/" target="_blank" rel="noopener noreferrer">Riot Games Service Status</a> page, select <strong>VALORANT</strong> and your region, and check for active chat or login incidents.</li>
+                                <li>If no outage is listed, close Valorant completely, right-click the Riot icon in the Windows system tray, select <strong>Exit</strong>, and relaunch the Riot Client.</li>
+                                <li>Open <strong>Windows Security &gt; Firewall &amp; network protection &gt; Allow an app through firewall</strong> and verify both <strong>VALORANT</strong> and <strong>Riot Client</strong> are allowed on Private and Public networks.</li>
+                            </ol>
+                        </div>
+
+                        <div class="guide-note guide-note--neutral">
+                            <div class="guide-note-header">
+                                <i class="fas fa-flask guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">Optional general network steps vs. risky tweaks</div>
+                            </div>
+                            <p>If chat still fails to connect on your home network after checking Riot's status and Windows Firewall, restarting your router or running <code>ipconfig /flushdns</code> in Command Prompt are low-risk general suggestions that can clear stale DNS records, though they are not guaranteed fixes.</p>
+                            <p>Avoid editing Windows Registry keys, permanently disabling antivirus or firewall protection, or downloading unofficial third-party "repair" tools.</p>
+                        </div>
+                    </section>
+
+                    <section id="checklist">
+                        <h2>Quick text chat checklist</h2>
+                        <div class="checklist-card">
+                            <ul class="checklist-list">
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span>Confirm you are in the right channel (<kbd>Enter</kbd> for Team in-match, <kbd>Shift</kbd> + <kbd>Enter</kbd> for All, <code>/party</code> for Party).</span></li>
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span>Verify <strong>Mute Enemy Text Chat</strong>, player text mutes, and <strong>Explicit Language Filter</strong> settings.</span></li>
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span>Confirm no <strong>Comms Restriction</strong> is active on your Riot account.</span></li>
+                                <li><i class="fas fa-check checklist-icon" aria-hidden="true"></i><span>Check <a href="https://status.riotgames.com/" target="_blank" rel="noopener noreferrer">Riot Games Service Status</a> and restart the Riot Client from the system tray.</span></li>
+                            </ul>
+                        </div>
+                    </section>
+
+                    <section id="riot-support">
+                        <h2>When to contact Riot Support</h2>
+                        <p>Open a ticket with <a href="https://support.riotgames.com/en-us/valorant" target="_blank" rel="noopener noreferrer">Riot Games VALORANT Support</a> (via the <a href="https://support.riotgames.com/hc/en-us/requests/new" target="_blank" rel="noopener noreferrer">ticket submission page</a>) if all of the following are true:</p>
+                        <ul>
+                            <li>Riot's Service Status page shows no active outages in your region.</li>
+                            <li>Your keyboard and Windows IME work normally outside Valorant, and chat remains disconnected after a full Riot Client restart.</li>
+                            <li>You see an unexplained restriction notice or account error that does not match your account standing.</li>
+                        </ul>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently asked questions</h2>
+                        <div class="faq-list">
+                            <div class="faq-item">
+                                <h3>Why can I type in Party chat but not Team or All chat?</h3>
+                                <p>Team chat is only active once you are in Agent Select or a live match, whereas Party chat works in pre-game lobbies. Inside a match, press <kbd>Enter</kbd> for Team chat, <kbd>Shift</kbd> + <kbd>Enter</kbd> for All chat, or type <code>/team</code>, <code>/party</code>, and <code>/all</code> to switch channels.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>Why are enemy or teammate messages hidden or replaced with asterisks?</h3>
+                                <p>Check Match settings by pressing <kbd>Esc</kbd> in-game to see if <strong>Mute Enemy Text Chat</strong> or individual player text mutes are enabled, and check <strong>Settings &gt; Controls &gt; Communication &gt; Text Chat</strong> for <strong>Explicit Language Filter</strong> and <strong>Muted Words List</strong>.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>Does a Valorant Comms Restriction disable text chat too?</h3>
+                                <p>Yes. Under Riot Games Support's Comms Restrictions policy, a Comms Restriction blocks both voice chat and text chat in Valorant for the penalty duration.</p>
+                            </div>
+                            <div class="faq-item">
+                                <h3>Why does typing freeze or stop working in Valorant with a CJK keyboard?</h3>
+                                <p>The newer Windows Microsoft IME can conflict with full-screen games when typing in Japanese, Chinese, or Korean. Enabling <strong>Use previous version of Microsoft IME</strong> in Windows Time &amp; language settings is an official Microsoft compatibility workaround that often resolves in-game IME typing issues.</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="guide-resources">
+                        <h3>Related Valorant communication guides</h3>
+                        <div class="guide-resources-grid">
+                            <a href="/guides/valorant-communication-restrictions" class="guide-resource-link">Valorant Communication Restrictions</a>
+                            <a href="/guides/how-to-mute-players-in-valorant" class="guide-resource-link">How to Mute Players in Valorant</a>
+                            <a href="/guides/how-to-communicate-in-valorant-without-a-mic" class="guide-resource-link">Communicating Without a Mic</a>
+                            <a href="/guides/valorant-voice-chat-not-working" class="guide-resource-link">Voice Chat Troubleshooting Guide</a>
+                        </div>
+                    </div>
+
+                    <div class="guide-next-box" id="valvoice-note">
+                        <h2>Using text chat when you prefer not to use a mic</h2>
+                        <p>Once Valorant's text chat is working normally, <a href="/">ValVoice</a> is a Windows desktop application that converts your typed in-game text chat into spoken voice using Windows OCR and text-to-speech technology.</p>
+                        <p><strong>Scope note:</strong> ValVoice does not repair Valorant's text chat, remove communication restrictions, or restore disabled chat functionality. It relies on Valorant's on-screen chat box working normally.</p>
+                        <div class="guide-next-actions">
+                            <a href="/guides/valorant-text-to-speech-how-it-works" class="btn-chamfer-primary">How Valorant TTS Works</a>
+                            <a href="/faq.html" class="btn-chamfer-secondary">Read ValVoice FAQ</a>
+                        </div>
+                    </div>
+                </article>
+
+                <aside class="guide-toc" aria-label="On this page">
+                    <div class="guide-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#diagnose">1. Find the cause first</a></li>
+                        <li><a href="#open-text-chat">2. Channels &amp; chat shortcuts</a></li>
+                        <li><a href="#mute-filter-settings">3. Mutes &amp; language filters</a></li>
+                        <li><a href="#comms-restrictions">4. Comms Restrictions</a></li>
+                        <li><a href="#keyboard-ime">5. Keyboard &amp; Windows IME</a></li>
+                        <li><a href="#client-network">6. Client &amp; Riot status</a></li>
+                        <li><a href="#checklist">7. Quick checklist</a></li>
+                        <li><a href="#riot-support">8. Contact Riot Support</a></li>
+                        <li><a href="#faq">9. Frequently asked questions</a></li>
+                        <li><a href="#valvoice-note">10. ValVoice scope</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>

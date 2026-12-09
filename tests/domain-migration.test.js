@@ -64,6 +64,7 @@ describe('1. HTML Canonical & Metadata Migration', () => {
     { file: 'guides/how-to-mute-players-in-valorant.html', expectedPath: '/guides/how-to-mute-players-in-valorant' },
     { file: 'guides/valorant-communication-restrictions.html', expectedPath: '/guides/valorant-communication-restrictions' },
     { file: 'guides/valorant-ping-system-guide.html', expectedPath: '/guides/valorant-ping-system-guide' },
+    { file: 'guides/valorant-text-chat-not-working.html', expectedPath: '/guides/valorant-text-chat-not-working' },
   ];
 
   for (const { file, expectedPath } of htmlFiles) {
@@ -496,6 +497,7 @@ describe('14. Public URL & Metadata Consistency Regressions', () => {
     'guides/how-to-mute-players-in-valorant.html',
     'guides/valorant-communication-restrictions.html',
     'guides/valorant-ping-system-guide.html',
+    'guides/valorant-text-chat-not-working.html',
   ];
 
   const htmlWithFooterAndDiscord = [...indexedHtmlPages, 'account.html'];

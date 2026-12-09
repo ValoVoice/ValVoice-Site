@@ -92,6 +92,10 @@
     {
       "source": "/guides/valorant-ping-system-guide",
       "destination": "/guides/valorant-ping-system-guide.html"
+    },
+    {
+      "source": "/guides/valorant-text-chat-not-working",
+      "destination": "/guides/valorant-text-chat-not-working.html"
     }
   ]
 }
