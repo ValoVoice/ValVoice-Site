@@ -160,6 +160,10 @@
     {
       "source": "/guides/how-to-use-all-chat-in-valorant",
       "destination": "/guides/how-to-use-all-chat-in-valorant.html"
+    },
+    {
+      "source": "/guides/valorant-communication-tips",
+      "destination": "/guides/valorant-communication-tips.html"
     }
   ]
 }

@@ -48,6 +48,7 @@ const INDEXED_PAGES = [
   { file: 'guides/valorant-ping-system-guide.html', canonicalPath: '/guides/valorant-ping-system-guide' },
   { file: 'guides/valorant-text-chat-not-working.html', canonicalPath: '/guides/valorant-text-chat-not-working' },
   { file: 'guides/how-to-use-all-chat-in-valorant.html', canonicalPath: '/guides/how-to-use-all-chat-in-valorant' },
+  { file: 'guides/valorant-communication-tips.html', canonicalPath: '/guides/valorant-communication-tips' },
 ];
 
 const ALL_HTML_PAGES = [
