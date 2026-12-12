@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Callouts Guide: How to Give Clear Callouts | ValVoice</title>
+    <meta name="description" content="Learn how Valorant map callouts work, common terms like Main, Site, Mid, Link, Heaven, and Hell, how to call enemy count and HP, and how pings support voice comms.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://valvoice.app/guides/valorant-callouts-guide">
+    <meta property="og:title" content="Valorant Callouts Guide: How to Give Clear and Useful Callouts">
+    <meta property="og:description" content="Learn how Valorant map callouts work, common terms like Main, Site, Mid, Link, Heaven, and Hell, how to call enemy count and HP, and how pings support voice comms.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/valorant-callouts-guide">
+    <meta property="twitter:title" content="Valorant Callouts Guide: How to Give Clear and Useful Callouts">
+    <meta property="twitter:description" content="Learn how Valorant map callouts work, common terms like Main, Site, Mid, Link, Heaven, and Hell, how to call enemy count and HP, and how pings support voice comms.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/valorant-callouts-guide">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Valorant Callouts Guide: How to Give Clear and Useful Callouts",
+          "description": "Learn how Valorant map callouts work, common terms like Main, Site, Mid, Link, Heaven, and Hell, how to call enemy count and HP, and how pings support voice comms.",
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://valvoice.app/guides/valorant-callouts-guide"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Valorant Callouts Guide",
+              "item": "https://valvoice.app/guides/valorant-callouts-guide"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Do all Valorant maps use the same callout names?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. While general structural words like Main, Site, Mid, and Spawn appear on many maps, every Valorant map has its own official region labels and map-specific landmarks."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Are terms like Heaven, Hell, and CT official Riot callouts?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Mostly no. Terms such as Hell, CT, and T-Spawn are community nicknames carried over from tactical shooters, whereas official in-game labels use names like Attacker Spawn, Defender Spawn, and map-specific tower or rafters names."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What information should a good enemy callout include?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "A useful callout follows a short formula: enemy count, agent name if known, exact location, and any confirmed damage or action, such as 'Two A Main, Jett -120, pushing.'"
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How can I give callouts if I do not know a spot's name yet?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Place an in-game ping on the spot or open your tactical map to ping the exact location, then pair it with a simple direction or count in voice or text chat."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        .guide-shell {
+            padding: 120px 0 56px;
+            background: var(--valorant-darker);
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.65);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: var(--valorant-light);
+        }
+
+        .guide-hero {
+            max-width: 78ch;
+            margin-bottom: 40px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guide-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+
+        .guide-lead {
+            font-size: 1.125rem;
+            line-height: 1.7;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 72ch) minmax(220px, 280px);
+            gap: 48px;
+            align-items: start;
+        }
+
+        .guide-article {
+            min-width: 0;
+            color: rgba(248, 249, 250, 0.9);
+            font-size: 1.03rem;
+            line-height: 1.75;
+        }
+
+        .guide-article section {
+            padding: 0;
+        }
+
+        .guide-article h2 {
+            font-size: clamp(1.45rem, 2.5vw, 1.85rem);
+            line-height: 1.25;
+            color: #ffffff;
+            margin-top: 48px;
+            margin-bottom: 14px;
+            scroll-margin-top: 100px;
+        }
+
+        .guide-article section:first-child h2 {
+            margin-top: 0;
+        }
+
+        .guide-article h3 {
+            font-size: 1.2rem;
+            line-height: 1.35;
+            color: #ffffff;
+            margin-top: 28px;
+            margin-bottom: 10px;
+        }
+
+        .guide-article p {
+            margin-bottom: 16px;
+        }
+
+        .guide-article ul,
+        .guide-article ol {
+            margin: 0 0 20px 22px;
+        }
+
+        .guide-article ul {
+            list-style: disc;
+        }
+
+        .guide-article ol {
+            list-style: decimal;
+        }
+
+        .guide-article li {
+            margin-bottom: 10px;
+        }
+
+        .guide-article a {
+            color: #ff7a85;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guide-article a:hover {
+            color: #ffffff;
+        }
+
+        .guide-article a:focus-visible,
+        .guide-breadcrumb a:focus-visible,
+        .guide-toc a:focus-visible,
+        .guide-faq summary:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
+
+        .guide-article kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85em;
+            font-weight: 600;
+            line-height: 1.3;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            vertical-align: baseline;
+            white-space: nowrap;
+        }
+
+        .callout-formula {
+            margin: 20px 0 24px;
+            padding: 18px 20px;
+            background: rgba(11, 16, 26, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+        }
+
+        .callout-formula-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: #ffffff;
+            margin-bottom: 10px;
+        }
+
+        .callout-formula-parts {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .callout-formula-part {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .callout-formula-label {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            color: #ff7a85;
+            margin-bottom: 4px;
+        }
+
+        .callout-formula-example {
+            font-size: 0.88rem;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-table-wrap {
+            overflow-x: auto;
+            margin: 20px 0 28px;
+            padding: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(11, 16, 26, 0.85);
+        }
+
+        .guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.94rem;
+        }
+
+        .guide-table th,
+        .guide-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            vertical-align: top;
+        }
+
+        .guide-table th {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .guide-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .guide-table code {
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 0.9em;
+            white-space: nowrap;
+            color: #ffd6da;
+            background: rgba(255, 70, 85, 0.12);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .guide-note {
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 70, 85, 0.24);
+            border-radius: 14px;
+            padding: 20px 24px;
+            margin: 24px 0;
+        }
+
+        .guide-note-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .guide-note-icon {
+            color: #ff7a85;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .guide-note-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #ffffff;
+        }
+
+        .guide-note p {
+            font-size: 0.97rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.88);
+        }
+
+        .guide-note p:last-child {
+            margin-bottom: 0;
+        }
+
+        .guide-faq {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .guide-faq details {
+            background: rgba(18, 25, 38, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 14px;
+            padding: 16px 20px;
+        }
+
+        .guide-faq summary {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 1.02rem;
+            color: #ffffff;
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .guide-faq summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .guide-faq summary::after {
+            content: '+';
+            font-size: 1.15rem;
+            color: #ff7a85;
+            flex-shrink: 0;
+        }
+
+        .guide-faq details[open] summary::after {
+            content: '−';
+        }
+
+        .guide-faq details p {
+            margin-top: 12px;
+            margin-bottom: 0;
+            font-size: 0.97rem;
+            line-height: 1.68;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-resources {
+            margin-top: 28px;
+        }
+
+        .guide-resources h3 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 0.88rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: rgba(248, 249, 250, 0.72);
+        }
+
+        .guide-resources-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .guide-resource-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 12px 14px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 0.94rem;
+            color: #f8f9fa !important;
+            text-decoration: none !important;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .guide-resource-link:hover {
+            border-color: rgba(255, 70, 85, 0.45);
+            background: rgba(255, 70, 85, 0.08);
+            color: #ffffff !important;
+        }
+
+        .guide-resource-link:focus-visible {
+            outline: 2px solid #ff4655;
+            outline-offset: 2px;
+        }
+
+        .guide-next-box {
+            margin-top: 32px;
+            padding: 26px 28px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .guide-next-box h2 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 1.35rem;
+            color: #ffffff;
+        }
+
+        .guide-next-box p {
+            margin-bottom: 0;
+            max-width: 62ch;
+            color: rgba(248, 249, 250, 0.86);
+        }
+
+        .guide-next-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            margin-top: 20px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 28px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.88rem;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            text-decoration: none !important;
+            color: #ffffff !important;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 15px, 15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        .guide-toc {
+            position: sticky;
+            top: 100px;
+            background: rgba(18, 25, 38, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 22px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .guide-toc-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+
+        .guide-toc ol {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guide-toc a {
+            display: block;
+            font-size: 0.92rem;
+            line-height: 1.4;
+            color: rgba(248, 249, 250, 0.72);
+            transition: color 0.2s ease;
+        }
+
+        .guide-toc a:hover,
+        .guide-toc a:focus-visible {
+            color: #ffffff;
+        }
+
+        @media (max-width: 960px) {
+            .guide-layout {
+                grid-template-columns: 1fr;
+                gap: 28px;
+            }
+
+            .guide-toc {
+                position: static;
+                order: -1;
+            }
+
+            .callout-formula-parts {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 768px) {
+            .guide-resources-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guide-shell {
+                padding: 104px 0 44px;
+            }
+
+            .callout-formula-parts {
+                grid-template-columns: 1fr;
+            }
+
+            .guide-note {
+                padding: 18px;
+            }
+
+            .guide-next-box {
+                padding: 22px 20px;
+            }
+
+            .guide-next-actions {
+                flex-direction: column;
+            }
+
+            .guide-next-actions .btn-chamfer-primary,
+            .guide-next-actions .btn-chamfer-secondary {
+                width: 100%;
+                text-align: center;
+            }
+
+            .guide-table th,
+            .guide-table td {
+                padding: 10px 12px;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing.html">Pricing</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guide-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Valorant Callouts Guide</span>
+            </nav>
+
+            <div class="guide-hero">
+                <h1>Valorant Callouts Guide: How to Give Clear and Useful Callouts</h1>
+                <p class="guide-lead">Good callouts give your teammates exact, actionable information in a couple of seconds without cluttering voice or text chat. Here is how Valorant map locations are named, what common callout terms mean, and a simple formula you can use on any map.</p>
+            </div>
+
+            <div class="guide-layout">
+                <article class="guide-article">
+                    <section id="what-are-callouts">
+                        <h2>What Callouts Are and Why They Matter</h2>
+                        <p>A <strong>callout</strong> is a brief report that tells your teammates where an enemy is, what they are doing, or what your team is about to do. Because players holding an angle keep their eyes on the crosshair rather than watching the minimap, a fast callout lets teammates rotate, pre-aim the right corner, or trade a kill immediately.</p>
+                        <p>Effective callouts focus on <strong>brevity and certainty</strong>. Calling only what you actually saw or heard prevents your team from over-rotating on a guess.</p>
+                    </section>
+
+                    <section id="how-maps-are-named">
+                        <h2>How Map Locations Are Named in Valorant</h2>
+                        <p>Valorant separates map naming into two layers: <strong>official expanded-map region labels</strong> and <strong>commonly used verbal callouts</strong>.</p>
+                        <ul>
+                            <li><strong>Expanded-map and HUD region labels:</strong> Official area names created by Riot Games. They appear on the expanded tactical map (default <kbd>M</kbd> to toggle or <kbd>Caps Lock</kbd> to hold) and above your minimap when you enter an area.</li>
+                            <li><strong>Commonly used verbal callouts:</strong> Shortened names, visual landmark nicknames, and legacy tactical-shooter terms players say in voice or text chat (such as <em>Heaven</em>, <em>Hell</em>, or <em>CT</em>). These often differ from the exact text printed on the expanded map.</li>
+                        </ul>
+                        <p>Crucially, <strong>callouts are map-specific</strong>. Every map in the <a href="https://playvalorant.com/en-us/maps/" target="_blank" rel="noopener noreferrer">official Valorant map pool</a> has its own layout and region names. For example, Haven has three Spike sites (A, B, and C), while Ascent and Bind have two sites, and Bind includes one-way Teleporters instead of a traditional Mid lane.</p>
+                    </section>
+
+                    <section id="common-terminology">
+                        <h2>Common Callout Terminology</h2>
+                        <p>Even though every map has unique landmarks, several structural terms appear across most Valorant maps:</p>
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Term</th>
+                                        <th>Origin</th>
+                                        <th>What it refers to</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Site</strong></td>
+                                        <td>Official HUD label</td>
+                                        <td>The Spike plant zone (<code>A Site</code>, <code>B Site</code>, or <code>C Site</code> on 3-site maps like Haven).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Main</strong></td>
+                                        <td>Official HUD label</td>
+                                        <td>The primary attacker approach corridor leading toward a site (such as <code>A Main</code> or <code>B Main</code> on Ascent).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Mid</strong></td>
+                                        <td>Official HUD label</td>
+                                        <td>The central lane connecting both sides of the map, used for map control and fast splits.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Link</strong></td>
+                                        <td>Official HUD label</td>
+                                        <td>A connector corridor between lanes or areas (such as <code>Mid Link</code> on Ascent, which leads toward <code>A Tree</code>, an official landmark region name on Ascent).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Lobby</strong></td>
+                                        <td>Official HUD label</td>
+                                        <td>The staging area outside a main approach on the attacker side (such as <code>A Lobby</code> on Haven or Ascent).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Spawn</strong></td>
+                                        <td>Official / Community</td>
+                                        <td>Official HUD labels are <code>Attacker Spawn</code> and <code>Defender Spawn</code>; community players commonly say <em>T-Spawn</em> or <em>CT</em> in verbal comms.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Heaven</strong></td>
+                                        <td>Community nickname</td>
+                                        <td>An elevated platform or window overlooking a site. Official HUD labels use map-specific names instead (for example, <code>A Tower</code> on Haven and <code>A Rafters</code> on Ascent).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Hell</strong></td>
+                                        <td>Community nickname</td>
+                                        <td>The ground-level pocket directly underneath an elevated platform. Official HUD labels vary by map rather than using the word Hell.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="enemy-callout-formula">
+                        <h2>How to Give a Clear Enemy Callout</h2>
+                        <p>Riot does not prescribe a required callout format, but as practical guidance, you can structure an enemy report into four short pieces when you spot an enemy or lose a duel:</p>
+
+                        <div class="callout-formula" role="region" aria-label="Four-part practical callout formula">
+                            <div class="callout-formula-title">Practical four-part callout formula</div>
+                            <div class="callout-formula-parts">
+                                <div class="callout-formula-part">
+                                    <div class="callout-formula-label">1. Count</div>
+                                    <div class="callout-formula-example">"Two..."</div>
+                                </div>
+                                <div class="callout-formula-part">
+                                    <div class="callout-formula-label">2. Location</div>
+                                    <div class="callout-formula-example">"...A Main..."</div>
+                                </div>
+                                <div class="callout-formula-part">
+                                    <div class="callout-formula-label">3. Agent / HP</div>
+                                    <div class="callout-formula-example">"...Jett -120..."</div>
+                                </div>
+                                <div class="callout-formula-part">
+                                    <div class="callout-formula-label">4. Action</div>
+                                    <div class="callout-formula-example">"...pushing site."</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h3>Good vs. unclear callouts (illustrative examples)</h3>
+                        <p>These illustrative examples mix official region names (like <code>A Main</code>) with common community nicknames (like <code>Heaven</code> or <code>CT</code>) to show how players keep comms short in practice:</p>
+                        <div class="guide-table-wrap">
+                            <table class="guide-table">
+                                <thead>
+                                    <tr>
+                                        <th>Unclear callout</th>
+                                        <th>Clear callout</th>
+                                        <th>Why it helps</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>"He's right there!"</td>
+                                        <td><code>One A Heaven</code></td>
+                                        <td>Names the exact spot instead of forcing teammates to guess where you died.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>"They're all A!" (after seeing one)</td>
+                                        <td><code>Two A Main, Sova darted</code></td>
+                                        <td>Reports only confirmed count and utility so defenders do not over-rotate on a fake.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>"Jett is one shot!"</td>
+                                        <td><code>Jett -120, B Back</code></td>
+                                        <td>Gives exact damage from the combat report plus location.</td>
+                                    </tr>
+                                    <tr>
+                                        <td>"Watch out!"</td>
+                                        <td><code>Omen teleported behind, CT</code></td>
+                                        <td>Identifies the agent, movement, and flank angle in five words.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section id="situational-callouts">
+                        <h2>Callouts During Attacks, Defenses, Rotations, and Post-Plant</h2>
+                        <ul>
+                            <li><strong>On Attack:</strong> Call your pre-round plan during the buy phase, announce your utility before throwing it (for example, <code>Smoking Heaven</code> or <code>Flashing Main</code>), and call entry kills or uncleared corners as you take site.</li>
+                            <li><strong>On Defense:</strong> Share early information without panicking. Calling <code>Steps B Main</code> alerts nearby teammates without pulling everyone off the opposite site until utility or multiple bodies confirm a hit.</li>
+                            <li><strong>During Rotations:</strong> Call if the Spike is spotted (<code>Spike A Main</code>) or if an area is empty (<code>Mid clear</code>) so rotating teammates know which angles are safe to cross.</li>
+                            <li><strong>In Post-Plant:</strong> Call where the Spike is planted (such as <code>Planted default</code> or <code>Planted for Main</code>), warn teammates if an enemy taps the Spike versus sticking the defuse, and call out surviving enemy positions.</li>
+                        </ul>
+                    </section>
+
+                    <section id="learning-callouts">
+                        <h2>How Beginners Can Learn Map Callouts</h2>
+                        <ol>
+                            <li><strong>Use the expanded map in a Custom Game:</strong> Press <kbd>M</kbd> or <kbd>Caps Lock</kbd> to read Riot's official region names across the map before queueing competitive.</li>
+                            <li><strong>Start with four core zones per site:</strong> Learn the Lobby, Main entrance, Site, and Spawn/Heaven route first before memorizing small box or corner nicknames.</li>
+                            <li><strong>Pay attention to teammate callouts:</strong> When a teammate calls a landmark name you do not recognize, glance at their minimap icon or ping to connect the word to the spot.</li>
+                        </ol>
+                    </section>
+
+                    <section id="pings-supplement">
+                        <h2>How Pings Supplement Verbal Callouts</h2>
+                        <p>If you forget a location's name mid-round, Valorant's ping system fills the gap immediately. Pressing <kbd>Z</kbd> (default) places a 3D marker at your crosshair, and opening the tactical map (<kbd>M</kbd> or <kbd>Caps Lock</kbd>) lets you left-click an exact spot on the map for your team.</p>
+                        <p>Pairing a quick ping with a count or HP number (such as pinging a corner and saying <code>One here, -80</code>) is clearer than guessing an unfamiliar nickname. For full ping controls and wheel options, read our <a href="/guides/valorant-ping-system-guide">Valorant ping system guide</a> or <a href="https://support.riotgames.com/en-us/valorant/gameplay/ping-system" target="_blank" rel="noopener noreferrer">Riot's official Ping System documentation</a>.</p>
+
+                        <div class="guide-note">
+                            <div class="guide-note-header">
+                                <i class="fas fa-shield-alt guide-note-icon" aria-hidden="true"></i>
+                                <div class="guide-note-title">Giving typed callouts in Team Voice Chat</div>
+                            </div>
+                            <p>If you prefer typing callouts in Team Chat instead of using a microphone, <a href="/">ValVoice</a> is a Windows desktop tool that reads on-screen Valorant text chat using Windows Graphics Capture and Windows OCR, converts it into speech locally with Kyutai Pocket TTS or Windows SAPI, and routes the audio through VB-CABLE with automatic Push-to-Talk sync. ValVoice only voices messages you type yourself; it does not generate callouts, identify enemies, or automate team communication.</p>
+                        </div>
+                    </section>
+
+                    <section id="faq">
+                        <h2>Frequently Asked Questions</h2>
+                        <div class="guide-faq">
+                            <details>
+                                <summary>Do all Valorant maps use the same callout names?</summary>
+                                <p>No. While general structural words like Main, Site, Mid, and Spawn appear on many maps, every Valorant map has its own official region labels and map-specific landmarks.</p>
+                            </details>
+                            <details>
+                                <summary>Are terms like Heaven, Hell, and CT official Riot callouts?</summary>
+                                <p>Mostly no. Terms such as Hell, CT, and T-Spawn are community nicknames carried over from tactical shooters, whereas official in-game labels use names like Attacker Spawn, Defender Spawn, and map-specific tower or rafters names.</p>
+                            </details>
+                            <details>
+                                <summary>What information should a good enemy callout include?</summary>
+                                <p>A useful callout follows a short formula: enemy count, agent name if known, exact location, and any confirmed damage or action, such as 'Two A Main, Jett -120, pushing.'</p>
+                            </details>
+                            <details>
+                                <summary>How can I give callouts if I do not know a spot's name yet?</summary>
+                                <p>Place an in-game ping on the spot or open your tactical map to ping the exact location, then pair it with a simple direction or count in voice or text chat.</p>
+                            </details>
+                        </div>
+
+                        <div class="guide-resources">
+                            <h3>Related Guides</h3>
+                            <div class="guide-resources-grid">
+                                <a href="/guides/valorant-ping-system-guide" class="guide-resource-link">Ping System Guide</a>
+                                <a href="/guides/how-to-communicate-in-valorant-without-a-mic" class="guide-resource-link">Communicate Without a Mic</a>
+                                <a href="/guides/valorant-push-to-talk-guide" class="guide-resource-link">Push-to-Talk Guide</a>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="guide-next-box">
+                        <h2>Prefer typing callouts over using a mic?</h2>
+                        <p>If you type callouts in Valorant Team Chat, ValVoice converts your on-screen text chat into spoken voice audio on Windows.</p>
+                        <div class="guide-next-actions">
+                            <a href="/download" class="btn-chamfer-primary">DOWNLOAD VALVOICE</a>
+                            <a href="/docs/installation" class="btn-chamfer-secondary">VIEW INSTALLATION GUIDE</a>
+                        </div>
+                    </div>
+                </article>
+
+                <aside class="guide-toc" aria-label="On this page">
+                    <div class="guide-toc-title">On this page</div>
+                    <ol>
+                        <li><a href="#what-are-callouts">What callouts are</a></li>
+                        <li><a href="#how-maps-are-named">How maps are named</a></li>
+                        <li><a href="#common-terminology">Common callout terminology</a></li>
+                        <li><a href="#enemy-callout-formula">Enemy callout formula</a></li>
+                        <li><a href="#situational-callouts">Situational callouts</a></li>
+                        <li><a href="#learning-callouts">Learning map callouts</a></li>
+                        <li><a href="#pings-supplement">Using pings with callouts</a></li>
+                        <li><a href="#faq">Frequently asked questions</a></li>
+                    </ol>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about.html"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing.html"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy.html"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms.html"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy.html"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy.html"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq.html"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>

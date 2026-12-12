@@ -162,12 +162,16 @@
       "destination": "/guides/how-to-use-all-chat-in-valorant.html"
     },
     {
+      "source": "/guides/best-valorant-minimap-settings",
+      "destination": "/guides/best-valorant-minimap-settings.html"
+    },
+    {
       "source": "/guides/valorant-communication-tips",
       "destination": "/guides/valorant-communication-tips.html"
     },
     {
-      "source": "/guides/best-valorant-minimap-settings",
-      "destination": "/guides/best-valorant-minimap-settings.html"
+      "source": "/guides/valorant-callouts-guide",
+      "destination": "/guides/valorant-callouts-guide.html"
     }
   ]
 }
