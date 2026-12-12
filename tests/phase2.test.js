@@ -115,13 +115,14 @@ describe('1. Environment Variable Validation', () => {
 
   test('env() requires explicit Live catalog and webhook secret for production and blocks sandbox credential reuse', () => {
     _resetForTest();
-    setTestEnv({ PADDLE_ENVIRONMENT: 'production' });
+    setTestEnv({ VERCEL_ENV: 'production', PADDLE_ENVIRONMENT: 'production' });
     const { validateEnv } = require('../lib/env');
     assert.throws(() => validateEnv(), /Environment configuration error|PADDLE_API_KEY prefix is invalid/);
 
     // Production with pdl_live_/live_ but WITHOUT explicit PADDLE_LIVE_* catalog/webhook fails closed
     _resetForTest();
     setTestEnv({
+      VERCEL_ENV: 'production',
       PADDLE_ENVIRONMENT: 'production',
       PADDLE_API_KEY: 'pdl_live_synthetic_unit_test_key_001',
       PADDLE_CLIENT_TOKEN: 'live_synthetic_unit_test_token_001',
@@ -130,6 +131,7 @@ describe('1. Environment Variable Validation', () => {
 
     // Complete explicit Live configuration passes
     const savedExtraKeys = [
+      'VERCEL_ENV',
       'PADDLE_SANDBOX_WEBHOOK_SECRET_KEY',
       'PADDLE_LIVE_WEBHOOK_SECRET_KEY',
       'PADDLE_LIVE_PRICE_MONTHLY',
@@ -140,6 +142,7 @@ describe('1. Environment Variable Validation', () => {
     try {
       _resetForTest();
       setTestEnv({
+        VERCEL_ENV: 'production',
         PADDLE_ENVIRONMENT: 'production',
         PADDLE_API_KEY: 'pdl_live_synthetic_unit_test_key_001',
         PADDLE_CLIENT_TOKEN: 'live_synthetic_unit_test_token_001',

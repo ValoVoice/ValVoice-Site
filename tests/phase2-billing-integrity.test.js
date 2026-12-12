@@ -2110,6 +2110,7 @@ describe('Phase 2 Integrity 6 — Checkout Security, Customer ID & Concurrency L
       delete process.env.PADDLE_PRICE_ANNUAL;
       delete process.env.PADDLE_PRICE_LIFETIME;
       delete process.env.PADDLE_ALLOWED_PRODUCT_IDS;
+      process.env.VERCEL_ENV = 'production';
       process.env.PADDLE_ENVIRONMENT = 'production';
       process.env.PADDLE_API_KEY = 'pdl_live_synthetic_api_key_do_not_expose';
       process.env.PADDLE_CLIENT_TOKEN = 'live_synthetic_client_token';

@@ -17,6 +17,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const vm = require('node:vm');
 
 // ═══════════════════════════════════════════════════════════════════════
 // 1. Public Config Endpoint
@@ -405,6 +406,111 @@ describe('7. Auth Module (js/valvoice-auth.js)', () => {
   it('exposes ValVoiceAuth on window', () => {
     const src = fs.readFileSync(authPath, 'utf-8');
     assert.ok(src.includes('window.ValVoiceAuth'));
+  });
+
+  it('signOut uses local scope, clears local session and account state, and refreshes auth UI', async () => {
+    const src = fs.readFileSync(authPath, 'utf-8');
+    const signOutCalls = [];
+    let accountClearCalls = 0;
+    let renderHeaderCalls = 0;
+
+    const makeEl = (id) => ({
+      id,
+      style: {},
+      textContent: '',
+      value: '',
+      disabled: false,
+      title: '',
+      attrs: {},
+      addEventListener: () => {},
+      querySelector: () => null,
+      setAttribute(k, v) { this.attrs[k] = v; },
+      removeAttribute(k) { delete this.attrs[k]; if (k === 'title') this.title = ''; },
+      focus: () => {},
+    });
+
+    const elements = new Map([
+      ['vv-auth-indicator', makeEl('vv-auth-indicator')],
+      ['vv-auth-signin-btn', makeEl('vv-auth-signin-btn')],
+      ['vv-auth-user-email', makeEl('vv-auth-user-email')],
+    ]);
+
+    const mockSession = {
+      access_token: 'mock_access_token',
+      user: { id: 'user_123', email: 'player@example.com' },
+    };
+
+    const sandbox = {
+      console: { log: () => {}, warn: () => {}, error: () => {} },
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      document: {
+        readyState: 'loading',
+        body: { style: {}, appendChild: () => {} },
+        addEventListener: () => {},
+        getElementById: (id) => elements.get(id) || null,
+        createElement: () => ({ innerHTML: '', firstElementChild: makeEl('vv-auth-modal') }),
+        querySelectorAll: () => [],
+      },
+      fetch: async () => ({
+        ok: true,
+        json: async () => ({
+          supabaseUrl: 'https://test-project.supabase.co',
+          supabaseAnonKey: 'synthetic_anon_key',
+        }),
+      }),
+      window: {
+        supabase: {
+          createClient: () => ({
+            auth: {
+              getSession: async () => ({ data: { session: mockSession } }),
+              onAuthStateChange: () => {},
+              signOut: async (opts) => {
+                signOutCalls.push(opts);
+                return { error: null };
+              },
+            },
+          }),
+        },
+        ValVoiceAccount: {
+          clear: () => { accountClearCalls += 1; },
+          refreshAccount: async () => {},
+          renderHeaderAccount: () => { renderHeaderCalls += 1; },
+        },
+      },
+    };
+    sandbox.window.window = sandbox.window;
+
+    vm.runInNewContext(src, sandbox);
+    const Auth = sandbox.window.ValVoiceAuth;
+    await Auth.init();
+
+    assert.equal(Auth.isAuthenticated(), true);
+    assert.equal(Auth.getAccessToken(), 'mock_access_token');
+    const rendersBeforeSignOut = renderHeaderCalls;
+
+    await Auth.signOut();
+
+    assert.deepEqual(JSON.parse(JSON.stringify(signOutCalls)), [{ scope: 'local' }]);
+    assert.equal(Auth.getSession(), null);
+    assert.equal(Auth.getAccessToken(), null);
+    assert.equal(Auth.isAuthenticated(), false);
+    assert.equal(accountClearCalls, 1);
+    assert.ok(renderHeaderCalls > rendersBeforeSignOut, 'signOut must trigger auth UI refresh');
+
+    // Also verify DOM fallback refresh when ValVoiceAccount.renderHeaderAccount is absent
+    delete sandbox.window.ValVoiceAccount.renderHeaderAccount;
+    const indicator = elements.get('vv-auth-indicator');
+    const signInBtn = elements.get('vv-auth-signin-btn');
+    const emailEl = elements.get('vv-auth-user-email');
+    indicator.style.display = 'flex';
+    indicator.title = 'Signed in as player@example.com';
+    emailEl.textContent = 'Account';
+    await Auth.signOut();
+    assert.equal(indicator.style.display, 'none');
+    assert.equal(signInBtn.style.display, 'inline-flex');
+    assert.equal(emailEl.textContent, '');
+    assert.equal(accountClearCalls, 2);
   });
 });
 

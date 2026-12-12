@@ -131,7 +131,7 @@
 
   async function signOut() {
     if (_client) {
-      await _client.auth.signOut();
+      await _client.auth.signOut({ scope: 'local' });
     }
     _session = null;
     if (window.ValVoiceAccount) {

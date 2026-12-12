@@ -64,6 +64,7 @@ const BASE_SANDBOX_ENV = {
 };
 
 const FULL_LIVE_OVERRIDES = {
+  VERCEL_ENV: 'production',
   PADDLE_ENVIRONMENT: 'production',
   PADDLE_API_KEY: 'pdl_live_synthetic_api_key_do_not_expose',
   PADDLE_CLIENT_TOKEN: 'live_synthetic_client_token',
@@ -107,6 +108,8 @@ const ALL_MANAGED_ENV_KEYS = [
   'PADDLE_SANDBOX_ALLOWED_PRODUCT_IDS',
   'PADDLE_LIVE_ALLOWED_PRODUCT_IDS',
   'PADDLE_SANDBOX_CARD_ONLY_EMAILS',
+  'VERCEL_ENV',
+  'VERCEL_TARGET_ENV',
 ];
 
 function applyEnv(overrides = {}) {
@@ -300,6 +303,7 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
   test('2. Production requires explicit Live catalog and webhook config and rejects generic fallback', () => {
     // Missing explicit PADDLE_LIVE_WEBHOOK_SECRET_KEY / PADDLE_LIVE_PRICE_* fails closed even if generic vars exist
     applyEnv({
+      VERCEL_ENV: 'production',
       PADDLE_ENVIRONMENT: 'production',
       PADDLE_API_KEY: 'pdl_live_synthetic_api_key_do_not_expose',
       PADDLE_CLIENT_TOKEN: 'live_synthetic_client_token',
@@ -342,6 +346,7 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
 
     // Secret values never leak into validation errors
     applyEnv({
+      VERCEL_ENV: 'production',
       PADDLE_ENVIRONMENT: 'production',
       PADDLE_API_KEY: 'pdl_sdbx_ultra_secret_should_never_leak',
       PADDLE_CLIENT_TOKEN: 'test_client_tok_should_not_leak',
@@ -432,7 +437,7 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
     assert.equal(res.body.paddleClientToken, 'test_public_sbx_tok');
 
     // /api/config accepts valid production config
-    applyEnv({ PADDLE_ENVIRONMENT: 'production', PADDLE_CLIENT_TOKEN: 'live_public_prod_tok' });
+    applyEnv({ VERCEL_ENV: 'production', PADDLE_ENVIRONMENT: 'production', PADDLE_CLIENT_TOKEN: 'live_public_prod_tok' });
     res = await invokeConfigHandler('GET');
     assert.equal(res.status, 200);
     assert.equal(res.body.paddleEnvironment, 'production');
@@ -566,6 +571,7 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
 
     // validatePaddleItems fails closed in production even without calling validateEnv() first if Live catalog is incomplete
     applyEnv({
+      VERCEL_ENV: 'production',
       PADDLE_ENVIRONMENT: 'production',
       PADDLE_API_KEY: 'pdl_live_synthetic_api_key_do_not_expose',
       PADDLE_CLIENT_TOKEN: 'live_synthetic_client_token',
@@ -794,5 +800,107 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
     await malformedVm.checkout.startCheckout('lifetime');
     const malformedOpen = malformedVm.getState().paddleCalls.find((c) => c.fn === 'Checkout.open');
     assert.deepEqual(clone(malformedOpen.opts), { transactionId: 'txn_malformed_1' });
+  });
+
+  test('11. Enforces Vercel deployment isolation: only VERCEL_ENV=production allows Live while Sandbox remains valid everywhere', async () => {
+    // Preview, Development, unset, empty, and unrecognized VERCEL_ENV must reject PADDLE_ENVIRONMENT=production
+    // and never expose live_ client tokens via /api/config
+    const nonProdCases = [
+      { label: 'preview', vercelEnv: 'preview' },
+      { label: 'development', vercelEnv: 'development' },
+      { label: 'mixed-case preview', vercelEnv: '  Preview  ' },
+      { label: 'uppercase development', vercelEnv: 'DEVELOPMENT' },
+      { label: 'unset', vercelEnv: undefined },
+      { label: 'empty string', vercelEnv: '' },
+      { label: 'whitespace-only', vercelEnv: '   ' },
+      { label: 'unrecognized staging', vercelEnv: 'staging' },
+      { label: 'unrecognized local', vercelEnv: 'local' },
+    ];
+
+    for (const { label, vercelEnv } of nonProdCases) {
+      // Full Live credentials configured when VERCEL_ENV !== 'production' must fail closed
+      applyEnv({
+        ...FULL_LIVE_OVERRIDES,
+        VERCEL_ENV: vercelEnv,
+      });
+      if (vercelEnv === undefined) {
+        delete process.env.VERCEL_ENV;
+      }
+      envLib._resetForTest();
+      assert.throws(
+        () => envLib.validateEnv(),
+        (err) =>
+          /VERCEL_ENV/i.test(err.message) &&
+          !err.message.includes('pdl_live_') &&
+          !err.message.includes('live_synthetic_client_token'),
+        `validateEnv must reject Live when VERCEL_ENV is ${label}`
+      );
+      assert.throws(() => paddleLib.getPaddleHost(), /VERCEL_ENV/i);
+
+      const cfgRes = await invokeConfigHandler('GET');
+      assert.equal(cfgRes.status, 500, `/api/config must return 500 for Live when VERCEL_ENV is ${label}`);
+      assert.equal(cfgRes.body.error, 'Server configuration invalid');
+      assert.ok(!cfgRes.rawBody.includes('live_synthetic_client_token'));
+      assert.ok(!cfgRes.rawBody.includes('paddleClientToken'));
+
+      // Partial Live config (missing PADDLE_LIVE_*) also fails closed with VERCEL_ENV check
+      applyEnv({
+        PADDLE_ENVIRONMENT: 'production',
+        VERCEL_ENV: vercelEnv,
+      });
+      if (vercelEnv === undefined) {
+        delete process.env.VERCEL_ENV;
+      }
+      envLib._resetForTest();
+      assert.throws(() => envLib.validateEnv(), /VERCEL_ENV/i);
+    }
+
+    // Sandbox remains valid across Production, Preview, Development, unset, and empty VERCEL_ENV
+    for (const vercelEnv of ['production', 'preview', 'development', undefined, '', '   ']) {
+      applyEnv({
+        PADDLE_ENVIRONMENT: 'sandbox',
+        VERCEL_ENV: vercelEnv,
+      });
+      if (vercelEnv === undefined) {
+        delete process.env.VERCEL_ENV;
+      }
+      envLib._resetForTest();
+      assert.doesNotThrow(() => envLib.validateEnv());
+      assert.equal(envLib.getPaddleEnvironment(), 'sandbox');
+      assert.equal(paddleLib.getPaddleHost(), paddleLib.PADDLE_SANDBOX_HOST);
+
+      const sbxCfg = await invokeConfigHandler('GET');
+      assert.equal(sbxCfg.status, 200);
+      assert.equal(sbxCfg.body.paddleEnvironment, 'sandbox');
+      assert.equal(sbxCfg.body.paddleClientToken, BASE_SANDBOX_ENV.PADDLE_CLIENT_TOKEN);
+
+      // Existing Sandbox prefix & opposing-key collision checks still enforce isolation
+      applyEnv({
+        PADDLE_ENVIRONMENT: 'sandbox',
+        VERCEL_ENV: vercelEnv,
+        PADDLE_API_KEY: 'pdl_live_wrong_env_key',
+      });
+      if (vercelEnv === undefined) {
+        delete process.env.VERCEL_ENV;
+      }
+      envLib._resetForTest();
+      assert.throws(() => envLib.validateEnv(), /PADDLE_API_KEY prefix is invalid/);
+    }
+
+    // Production + fully valid Live configuration remains valid (even when VERCEL_TARGET_ENV uses a custom target)
+    applyEnv({
+      ...FULL_LIVE_OVERRIDES,
+      VERCEL_ENV: 'production',
+      VERCEL_TARGET_ENV: 'custom-prod-target',
+    });
+    envLib._resetForTest();
+    assert.doesNotThrow(() => envLib.validateEnv());
+    assert.equal(envLib.getPaddleEnvironment(), 'production');
+    assert.equal(paddleLib.getPaddleHost(), paddleLib.PADDLE_PRODUCTION_HOST);
+
+    const liveProdCfg = await invokeConfigHandler('GET');
+    assert.equal(liveProdCfg.status, 200);
+    assert.equal(liveProdCfg.body.paddleEnvironment, 'production');
+    assert.equal(liveProdCfg.body.paddleClientToken, FULL_LIVE_OVERRIDES.PADDLE_CLIENT_TOKEN);
   });
 });
