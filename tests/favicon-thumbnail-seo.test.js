@@ -49,6 +49,7 @@ const INDEXED_PAGES = [
   { file: 'guides/valorant-text-chat-not-working.html', canonicalPath: '/guides/valorant-text-chat-not-working' },
   { file: 'guides/how-to-use-all-chat-in-valorant.html', canonicalPath: '/guides/how-to-use-all-chat-in-valorant' },
   { file: 'guides/valorant-communication-tips.html', canonicalPath: '/guides/valorant-communication-tips' },
+  { file: 'guides/best-valorant-minimap-settings.html', canonicalPath: '/guides/best-valorant-minimap-settings' },
 ];
 
 const ALL_HTML_PAGES = [
