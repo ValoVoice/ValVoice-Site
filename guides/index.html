@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valorant Communication &amp; Audio Guides | ValVoice</title>
+    <meta name="description" content="Practical guides for Valorant team communication, voice chat troubleshooting, push-to-talk, mute controls, minimap settings, and local text-to-speech.">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://valvoice.app/guides/">
+    <meta property="og:title" content="Valorant Communication &amp; Audio Guides | ValVoice">
+    <meta property="og:description" content="Practical guides for Valorant team communication, voice chat troubleshooting, push-to-talk, mute controls, minimap settings, and local text-to-speech.">
+    <meta property="og:image" content="https://valvoice.app/og-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:alt" content="ValVoice — Valorant Text-to-Voice Game Chat Assistant">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://valvoice.app/guides/">
+    <meta property="twitter:title" content="Valorant Communication &amp; Audio Guides | ValVoice">
+    <meta property="twitter:description" content="Practical guides for Valorant team communication, voice chat troubleshooting, push-to-talk, mute controls, minimap settings, and local text-to-speech.">
+    <meta property="twitter:image" content="https://valvoice.app/og-preview.jpg">
+
+    <link rel="canonical" href="https://valvoice.app/guides/">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#f5192e">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "CollectionPage",
+          "@id": "https://valvoice.app/guides/#webpage",
+          "url": "https://valvoice.app/guides/",
+          "name": "Valorant Communication & Audio Guides | ValVoice",
+          "description": "Practical guides for Valorant team communication, voice chat troubleshooting, push-to-talk, mute controls, minimap settings, and local text-to-speech.",
+          "isPartOf": {
+            "@type": "WebSite",
+            "@id": "https://valvoice.app/#website"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "ValVoice",
+            "url": "https://valvoice.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://valvoice.app/logo.png"
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://valvoice.app/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Guides",
+              "item": "https://valvoice.app/guides/"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/style.css">
+
+    <style>
+        .guides-shell {
+            padding: 120px 0 64px;
+            background: var(--valorant-darker);
+            min-height: 80vh;
+        }
+
+        .guide-breadcrumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: rgba(248, 249, 250, 0.7);
+            margin-bottom: 24px;
+        }
+
+        .guide-breadcrumb a {
+            color: rgba(248, 249, 250, 0.85);
+            text-decoration: none;
+        }
+
+        .guide-breadcrumb a:hover {
+            color: #ffffff;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .guides-hero {
+            max-width: 72ch;
+            margin-bottom: 32px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guides-hero h1 {
+            font-size: clamp(2rem, 4vw, 3rem);
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            margin-bottom: 14px;
+        }
+
+        .guides-hero p {
+            font-size: 1.05rem;
+            line-height: 1.65;
+            color: rgba(248, 249, 250, 0.84);
+            margin: 0;
+        }
+
+        .guides-jump-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 44px;
+        }
+
+        .guides-jump-link {
+            display: inline-flex;
+            align-items: center;
+            padding: 9px 16px;
+            border-radius: 6px;
+            background: var(--valorant-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--valorant-light);
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-decoration: none;
+            transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .guides-jump-link:hover,
+        .guides-jump-link:focus-visible {
+            border-color: rgba(255, 70, 85, 0.5);
+            background: rgba(255, 70, 85, 0.12);
+            color: #ffffff;
+        }
+
+        .guides-category {
+            margin-bottom: 48px;
+            scroll-margin-top: 100px;
+        }
+
+        .guides-category-header {
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .guides-category-header h2 {
+            font-size: clamp(1.5rem, 2.2vw, 1.75rem);
+            line-height: 1.25;
+            color: #ffffff;
+            margin: 0 0 6px;
+        }
+
+        .guides-category-header p {
+            font-size: 0.95rem;
+            line-height: 1.55;
+            color: rgba(248, 249, 250, 0.72);
+            margin: 0;
+            max-width: 68ch;
+        }
+
+        .guides-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .guide-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 22px 24px;
+            border-radius: 14px;
+            background: var(--valorant-card);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .guide-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(255, 70, 85, 0.35);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 20px rgba(255, 70, 85, 0.1);
+        }
+
+        .guide-card h3 {
+            font-size: 1.12rem;
+            line-height: 1.35;
+            margin: 0 0 10px;
+        }
+
+        .guide-card h3 a {
+            color: #ffffff;
+            text-decoration: none;
+            transition: color 0.2s ease;
+        }
+
+        .guide-card h3 a:hover,
+        .guide-card h3 a:focus-visible {
+            color: var(--valorant-red-hover);
+            text-decoration: underline;
+            text-underline-offset: 4px;
+        }
+
+        .guide-card p {
+            font-size: 0.94rem;
+            line-height: 1.6;
+            color: rgba(248, 249, 250, 0.78);
+            margin: 0;
+        }
+
+        .guides-cta-box {
+            margin-top: 56px;
+            padding: 28px 30px;
+            border-radius: 14px;
+            background: rgba(18, 25, 38, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .guides-cta-copy {
+            max-width: 58ch;
+        }
+
+        .guides-cta-copy h2 {
+            font-size: 1.4rem;
+            color: #ffffff;
+            margin: 0 0 8px;
+        }
+
+        .guides-cta-copy p {
+            font-size: 0.96rem;
+            line-height: 1.6;
+            color: rgba(248, 249, 250, 0.82);
+            margin: 0;
+        }
+
+        .guides-cta-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+
+        .btn-chamfer-primary,
+        .btn-chamfer-secondary {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 14px 26px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 0.86rem;
+            letter-spacing: 1.6px;
+            text-transform: uppercase;
+            text-decoration: none;
+            color: #ffffff;
+            border: none;
+            cursor: pointer;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .btn-chamfer-primary {
+            background: #ff4655;
+        }
+
+        .btn-chamfer-primary:hover {
+            background: #ff5c6a;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary {
+            background: rgba(236, 232, 225, 0.55);
+            z-index: 1;
+        }
+
+        .btn-chamfer-secondary::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #0b101a;
+            clip-path: polygon(0 13px, 13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%);
+            z-index: -1;
+            transition: background-color 0.2s ease;
+        }
+
+        .btn-chamfer-secondary:hover {
+            background: #ece8e1;
+            transform: translateY(-2px);
+        }
+
+        .btn-chamfer-secondary:hover::before {
+            background: #121926;
+        }
+
+        .btn-chamfer-primary:focus-visible,
+        .btn-chamfer-secondary:focus-visible,
+        .guides-jump-link:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 3px;
+        }
+
+        @media (max-width: 768px) {
+            .guides-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .guides-cta-box {
+                padding: 24px 20px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .guides-shell {
+                padding: 104px 0 48px;
+            }
+
+            .guide-card {
+                padding: 18px 20px;
+            }
+
+            .guides-cta-actions {
+                width: 100%;
+                flex-direction: column;
+            }
+
+            .guides-cta-actions .btn-chamfer-primary,
+            .guides-cta-actions .btn-chamfer-secondary {
+                width: 100%;
+            }
+        }
+    </style>
+
+    <!-- Vercel Analytics -->
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header>
+        <div class="container header-container">
+            <a href="/" class="logo">
+                <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                <div class="site-name">ValVoice</div>
+            </a>
+
+            <nav id="main-nav" aria-label="Primary navigation">
+                <ul>
+                    <li><a href="/#features">Features</a></li>
+                    <li><a href="/#how-it-works">How It Works</a></li>
+                    <li><a href="/#testimonials">Testimonials</a></li>
+                    <li><a href="/pricing">Pricing</a></li>
+                    <li><a href="/faq">FAQ</a></li>
+                </ul>
+            </nav>
+
+            <div class="nav-btns">
+                <button type="button" id="vv-auth-signin-btn" class="vv-signin-btn" onclick="window.ValVoiceAuth && ValVoiceAuth.showModal()">Sign In</button>
+                <div id="vv-auth-indicator" class="vv-auth-indicator" style="display:none;">
+                    <span id="vv-auth-user-email" class="vv-auth-user-email"></span>
+                    <button id="vv-auth-logout-btn" class="vv-auth-logout-btn" title="Sign Out">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+                <button class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle navigation menu">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="guides-shell">
+        <div class="container">
+            <nav class="guide-breadcrumb" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Guides</span>
+            </nav>
+
+            <section class="guides-hero">
+                <h1>Valorant Communication and Audio Guides</h1>
+                <p>Step-by-step references covering team callouts, ping and text chat habits, voice chat troubleshooting, player mute controls, and minimap settings.</p>
+            </section>
+
+            <nav class="guides-jump-nav" aria-label="Guide categories">
+                <a href="#communication-and-team-coordination" class="guides-jump-link">Communication and Team Coordination</a>
+                <a href="#voice-chat-and-audio" class="guides-jump-link">Voice Chat and Audio</a>
+                <a href="#player-controls-and-restrictions" class="guides-jump-link">Player Controls and Restrictions</a>
+                <a href="#gameplay-and-settings" class="guides-jump-link">Gameplay and Settings</a>
+            </nav>
+
+            <section id="communication-and-team-coordination" class="guides-category">
+                <div class="guides-category-header">
+                    <h2>Communication and Team Coordination</h2>
+                    <p>How to give clear callouts, use pings and chat channels, and coordinate with teammates with or without a microphone.</p>
+                </div>
+                <div class="guides-grid">
+                    <article class="guide-card">
+                        <h3><a href="/guides/how-to-communicate-in-valorant-without-a-mic">How to Communicate in Valorant Without a Mic</a></h3>
+                        <p>Ways to give clear callouts without a microphone using pings, radio commands, fast text chat habits, and local text-to-speech routing.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-communication-tips">Valorant Communication Tips: How to Give Better Team Comms</a></h3>
+                        <p>Practical habits for short, actionable callouts, knowing when to stay quiet during clutches, combining voice, text, and pings, and handling lost rounds.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-callouts-guide">Valorant Callouts Guide: How to Give Clear and Useful Callouts</a></h3>
+                        <p>How Valorant map callouts work, common terms such as Main, Site, Mid, Link, Heaven, and Hell, calling enemy count and HP, and pairing voice with pings.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-ping-system-guide">Valorant Ping System Guide</a></h3>
+                        <p>How to place direct pings, use the ping wheel, ping on the minimap or megamap, customize ping keybinds, and follow current smoke and map ping rules.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/how-to-use-all-chat-in-valorant">How to Use All Chat in Valorant</a></h3>
+                        <p>How to switch between All Chat, Team Chat, and Party Chat using keyboard shortcuts, slash commands, and Tab, plus how to mute enemy chat.</p>
+                    </article>
+                </div>
+            </section>
+
+            <section id="voice-chat-and-audio" class="guides-category">
+                <div class="guides-category-header">
+                    <h2>Voice Chat and Audio</h2>
+                    <p>Guides for configuring Push-to-Talk, fixing Windows and in-game voice chat issues, and understanding text-to-speech audio routing.</p>
+                </div>
+                <div class="guides-grid">
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-text-to-speech-how-it-works">Valorant Text-to-Speech: How It Works</a></h3>
+                        <p>How text-to-speech works in Valorant, covering screen OCR capture, local speech synthesis, virtual audio routing, latency, privacy, and practical limits.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-voice-chat-not-working">Valorant Voice Chat Not Working</a></h3>
+                        <p>Troubleshooting steps for Windows and Riot audio settings, including Loopback Test, Team vs. Party Push-to-Talk, mic permissions, default devices, and firewall checks.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-push-to-talk-guide">Valorant Push-to-Talk Guide</a></h3>
+                        <p>Step-by-step instructions to enable Push-to-Talk in Valorant, choose comfortable keybinds, check Windows microphone permissions, and resolve key-press issues.</p>
+                    </article>
+                </div>
+            </section>
+
+            <section id="player-controls-and-restrictions" class="guides-category">
+                <div class="guides-category-header">
+                    <h2>Player Controls and Restrictions</h2>
+                    <p>Managing mute options, resolving broken text chat, and understanding Riot communication penalties.</p>
+                </div>
+                <div class="guides-grid">
+                    <article class="guide-card">
+                        <h3><a href="/guides/how-to-mute-players-in-valorant">How to Mute Players in Valorant</a></h3>
+                        <p>How to mute individual players for voice, text chat, and pings, set up Clutch Mute keybinds, silence enemy chat, unmute teammates, and report disruptive behavior.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-communication-restrictions">Valorant Communication Restrictions</a></h3>
+                        <p>How Riot voice and text chat restrictions work, including ban durations, Competitive queue locks, account status checks, and submitting an appeal.</p>
+                    </article>
+
+                    <article class="guide-card">
+                        <h3><a href="/guides/valorant-text-chat-not-working">Valorant Text Chat Not Working</a></h3>
+                        <p>Fixes for text chat issues on Windows: checking Team vs. Party channels, mute and profanity filters, Comms Restrictions, keyboard and IME settings, and server status.</p>
+                    </article>
+                </div>
+            </section>
+
+            <section id="gameplay-and-settings" class="guides-category">
+                <div class="guides-category-header">
+                    <h2>Gameplay and Settings</h2>
+                    <p>In-game interface settings that improve map awareness and support faster team callouts.</p>
+                </div>
+                <div class="guides-grid">
+                    <article class="guide-card">
+                        <h3><a href="/guides/best-valorant-minimap-settings">Best Valorant Minimap Settings: Map Visibility, Size and Rotation</a></h3>
+                        <p>What each minimap option under Settings &gt; General &gt; Map changes: Rotate vs. Fixed, Keep Player Centered, Minimap Size and Zoom, Vision Cones, and Region Names.</p>
+                    </article>
+                </div>
+            </section>
+
+            <aside class="guides-cta-box" aria-label="ValVoice setup resources">
+                <div class="guides-cta-copy">
+                    <h2>Convert typed Valorant chat into spoken voice</h2>
+                    <p>ValVoice captures your on-screen chat with Windows OCR, speaks it locally through Kyutai Pocket TTS or Windows SAPI, and routes audio via VB-CABLE with automatic Push-to-Talk sync.</p>
+                </div>
+                <div class="guides-cta-actions">
+                    <a href="/download" class="btn-chamfer-primary">Download ValVoice</a>
+                    <a href="/docs/installation" class="btn-chamfer-secondary">Installation Guide</a>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-col">
+                    <div class="footer-logo">
+                        <img src="/logo.png" alt="ValVoice Logo" class="custom-logo">
+                        <span>ValVoice</span>
+                    </div>
+                    <p>Convert Valorant in-game text chat into spoken voice using local screen OCR and local text-to-speech.</p>
+
+                    <div class="social-links">
+                        <a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer" aria-label="ValVoice Discord server"><i class="fab fa-discord"></i></a>
+                        <a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer" title="Email Us" aria-label="Email ValVoice support"><i class="fas fa-envelope"></i></a>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links">
+                        <li><a href="/"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="/about"><i class="fas fa-chevron-right"></i> About</a></li>
+                        <li><a href="/#features"><i class="fas fa-chevron-right"></i> Features</a></li>
+                        <li><a href="/pricing"><i class="fas fa-chevron-right"></i> Pricing</a></li>
+                        <li><a href="/download"><i class="fas fa-chevron-right"></i> Download</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Legal</h4>
+                    <ul class="footer-links">
+                        <li><a href="/privacy"><i class="fas fa-chevron-right"></i> Privacy Policy</a></li>
+                        <li><a href="/terms"><i class="fas fa-chevron-right"></i> Terms &amp; Conditions</a></li>
+                        <li><a href="/refund-policy"><i class="fas fa-chevron-right"></i> Refund &amp; Cancellation Policy</a></li>
+                        <li><a href="/cookie-policy"><i class="fas fa-chevron-right"></i> Cookie Policy</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <ul class="footer-links">
+                        <li><a href="/faq"><i class="fas fa-chevron-right"></i> FAQ</a></li>
+                        <li><a href="/guides/"><i class="fas fa-chevron-right"></i> Guides</a></li>
+                        <li><a href="/docs/"><i class="fas fa-chevron-right"></i> Documentation</a></li>
+                        <li><a href="https://discord.gg/nzHKWXU9TD" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Discord Server</a></li>
+                        <li><a href="https://mail.google.com/mail/?view=cm&fs=1&to=valorantvoiceofficials%40gmail.com" target="_blank" rel="noopener noreferrer"><i class="fas fa-chevron-right"></i> Email Us</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="copyright">
+                &copy; 2026 ValVoice. All rights reserved. This site is not affiliated with Riot Games or Valorant.
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="/script.js"></script>
+    <script src="/js/valvoice-account.js"></script>
+    <script src="/js/valvoice-auth.js"></script>
+</body>
+</html>
