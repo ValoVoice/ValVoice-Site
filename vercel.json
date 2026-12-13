@@ -1,5 +1,12 @@
 {
   "framework": null,
+  "proxy": {
+    "entrypoint": "api/_block-lib.js",
+    "matcher": [
+      "/lib",
+      "/lib/:path*"
+    ]
+  },
   "functions": {
     "api/**/*.js": {
       "maxDuration": 30

@@ -1066,14 +1066,40 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
     }
   });
 
-  test('14. vercel.json blocks public /lib/* static exposure and sets baseline security headers', () => {
+  test('14. vercel.json blocks public /lib/* static exposure via pre-filesystem proxy & sets baseline security headers', async () => {
     const raw = fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8');
     const cfg = JSON.parse(raw);
+
+    assert.ok(cfg.proxy && typeof cfg.proxy === 'object', 'vercel.json must configure proxy middleware');
+    assert.equal(cfg.proxy.entrypoint, 'api/_block-lib.js');
+    assert.ok(
+      path.basename(cfg.proxy.entrypoint).startsWith('_') && cfg.proxy.entrypoint.startsWith('api/'),
+      'proxy entrypoint must live under api/_* so it is never publicly served',
+    );
+    assert.deepEqual(cfg.proxy.matcher, ['/lib', '/lib/:path*']);
+
+    const { pathToFileURL } = require('node:url');
+    const mod = await import(pathToFileURL(path.join(__dirname, '..', 'api', '_block-lib.js')).href);
+    assert.equal(typeof mod.default, 'function');
+
+    for (const blockedPath of [
+      '/lib',
+      '/lib/',
+      '/lib/env.js',
+      '/lib/payouts.js',
+      '/lib/account.js',
+      '/lib/does-not-exist',
+      '/lib/nested/deep/module.js',
+    ]) {
+      const res = mod.default(new Request(`https://valvoice.app${blockedPath}`));
+      assert.equal(res.status, 404, `Expected HTTP 404 for ${blockedPath}`);
+      assert.equal(await res.text(), 'Not Found');
+    }
 
     const libRewrite = (cfg.rewrites || []).find(
       (r) => r && r.source === '/lib/:path*' && r.destination === '/404',
     );
-    assert.ok(libRewrite, 'vercel.json must rewrite /lib/:path* to /404');
+    assert.ok(libRewrite, 'vercel.json must retain /lib/:path* fallback rewrite to /404');
 
     const rootHeadersBlock = (cfg.headers || []).find((h) => h && h.source === '/(.*)');
     assert.ok(rootHeadersBlock, 'vercel.json must declare a /(.*) headers rule');
