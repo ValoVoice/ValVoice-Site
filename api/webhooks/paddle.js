@@ -40,6 +40,7 @@ const {
   persistTransactionViaRpc,
 } = require('../../lib/entitlements');
 const { readRawBodyBuffer, json, withErrorHandling } = require('../../lib/http');
+const { extractPayoutEventFields, applyPayoutEventRpc } = require('../../lib/payouts');
 
 validateEnv();
 
@@ -218,6 +219,10 @@ async function dispatchEvent(event, eventType, occurredAt, deps = {}) {
     case 'adjustment.created':
     case 'adjustment.updated':
       return handleAdjustmentEvent(event, occurredAt, deps);
+
+    case 'payout.created':
+    case 'payout.paid':
+      return handlePayoutEvent(event, occurredAt, deps);
 
     default:
       console.log(`[Webhook] Ignoring unhandled event type: ${eventType}`);
@@ -695,6 +700,25 @@ async function handleAdjustmentEvent(event, occurredAt, deps = {}) {
   return { ignored: false };
 }
 
+async function handlePayoutEvent(event, occurredAt, deps = {}) {
+  const db = deps.db || defaultDb;
+  const payoutFields = extractPayoutEventFields(event, occurredAt);
+  const rpcResult = await applyPayoutEventRpc(payoutFields, db);
+
+  if (rpcResult && rpcResult.applied === false && (
+    rpcResult.outcome === 'stale_payout_event_ignored' ||
+    rpcResult.outcome === 'stale_payout_regression_ignored'
+  )) {
+    console.log(`[Webhook] Ignored stale ${event.event_type} for ${payoutFields.payoutId}: ${rpcResult.outcome}`);
+    return { ignored: true, diagnostic: rpcResult.outcome };
+  }
+
+  console.log(
+    `[Webhook] Payout ${payoutFields.payoutId} (${event.event_type}) status=${payoutFields.status} amount=${payoutFields.amountCents} ${payoutFields.currency}`
+  );
+  return { ignored: false };
+}
+
 function depsNow(deps) {
   return typeof deps?.nowMs === 'number' ? deps.nowMs : Date.now();
 }
@@ -706,5 +730,6 @@ module.exports.handleTransactionPaid = handleTransactionPaid;
 module.exports.handleTransactionCompleted = handleTransactionCompleted;
 module.exports.handleTransactionPaymentFailed = handleTransactionPaymentFailed;
 module.exports.handleAdjustmentEvent = handleAdjustmentEvent;
+module.exports.handlePayoutEvent = handlePayoutEvent;
 module.exports.STALE_PROCESSING_SECONDS = STALE_PROCESSING_SECONDS;
 module.exports.STALE_PROCESSING_MS = STALE_PROCESSING_SECONDS * 1000;

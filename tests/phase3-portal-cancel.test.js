@@ -1407,6 +1407,7 @@ describe('6. Phase 3 Repository Safety & Migration Boundary Checks', () => {
       '20261128174112_billing_integrity.sql',
       '20261129000000_phase2_checkout_sync_and_adjustment_guards.sql',
       '20261212000000_purchase_enrichment_and_financial_ledger.sql',
+      '20261213000000_payout_tracking_and_reconciliation.sql',
     ]);
   });
 
