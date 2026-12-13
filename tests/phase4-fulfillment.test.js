@@ -58,6 +58,7 @@ function createMockSupabase(seed = {}) {
     billing_customers: new Map(Object.entries(seed.billing_customers || {})),
     subscriptions: new Map(Object.entries(seed.subscriptions || {})),
     purchases: new Map(Object.entries(seed.purchases || {})),
+    purchase_financials: new Map(Object.entries(seed.purchase_financials || {})),
     adjustments: new Map(Object.entries(seed.adjustments || {})),
     entitlements: new Map(Object.entries(seed.entitlements || {})),
     webhook_events: new Map(Object.entries(seed.webhook_events || {})),
@@ -71,7 +72,7 @@ function createMockSupabase(seed = {}) {
   function cloneState() {
     const copy = {};
     for (const key of [
-      'profiles', 'billing_customers', 'subscriptions', 'purchases', 'adjustments',
+      'profiles', 'billing_customers', 'subscriptions', 'purchases', 'purchase_financials', 'adjustments',
       'entitlements', 'webhook_events', 'orphaned_billing_records', 'checkout_sessions', 'sync_rate_limits',
     ]) {
       copy[key] = new Map([...state[key].entries()].map(([k, v]) => [k, structuredClone(v)]));
@@ -423,16 +424,55 @@ function createMockSupabase(seed = {}) {
         const cust = custId ? state.billing_customers.get(custId) : null;
         const effectiveUserId = purchase?.user_id || sub?.user_id || cust?.user_id || (params.p_user_id && authUserExists(params.p_user_id) ? params.p_user_id : null);
 
-        if (purchase) {
+        if (purchase && params.p_customer_id && purchase.customer_id && params.p_customer_id !== purchase.customer_id) {
+          state.orphaned_billing_records.set(crypto.randomUUID(), {
+            entity_type: 'purchase',
+            paddle_subscription_id: subId,
+            paddle_customer_id: purchase.customer_id,
+            paddle_transaction_id: txnId,
+            original_user_id: purchase.user_id || null,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+          });
+          return [{ applied: false, outcome: 'ownership_conflict', transaction_id: txnId, adjustment_id: params.p_adjustment_id || null, resolved_user_id: purchase.user_id || null, purchase_status: purchase.status || null, adjustment_status: null, entitlement_status: null }];
+        }
+
+        const inCurrency = params.p_currency ? String(params.p_currency).trim().toUpperCase().slice(0, 3) : null;
+        const inPayoutCurrency = params.p_payout_currency ? String(params.p_payout_currency).trim().toUpperCase().slice(0, 3) : null;
+        const incomingMs = params.p_event_occurred_at ? new Date(params.p_event_occurred_at).getTime() : null;
+        const storedMs = purchase?.last_event_occurred_at ? new Date(purchase.last_event_occurred_at).getTime() : null;
+        const purchaseStale = Boolean(purchase && incomingMs !== null && storedMs !== null && incomingMs < storedMs);
+
+        if (purchase && !purchaseStale) {
           let nextStatus = params.p_purchase_status || purchase.status;
           if (!params.p_adjustment_id && ['refunded', 'disputed'].includes(purchase.status) && ['completed', 'paid', 'payment_failed'].includes(nextStatus)) {
             nextStatus = purchase.status;
+          } else if (!params.p_adjustment_id && purchase.status === 'completed' && ['paid', 'payment_failed'].includes(nextStatus)) {
+            nextStatus = purchase.status;
           }
           purchase.user_id = purchase.user_id || effectiveUserId;
+          purchase.customer_id = purchase.customer_id || custId;
           purchase.customer_email = params.p_customer_email || purchase.customer_email;
+          purchase.subscription_id = purchase.subscription_id || (!params.p_adjustment_id && sub ? subId : null);
+          if (!params.p_adjustment_id && params.p_amount_cents != null && (params.p_amount_cents > 0 || (purchase.amount_cents ?? 0) <= 0)) {
+            purchase.amount_cents = params.p_amount_cents;
+          }
+          if (!params.p_adjustment_id && inCurrency) {
+            purchase.currency = inCurrency;
+          }
           purchase.status = nextStatus;
+          if (!params.p_adjustment_id && params.p_product_id) purchase.product_id = params.p_product_id;
+          if (!params.p_adjustment_id && params.p_price_id) purchase.price_id = params.p_price_id;
+          purchase.is_lifetime = Boolean(purchase.is_lifetime || (!params.p_adjustment_id && params.p_is_lifetime));
+          purchase.invoice_number = params.p_invoice_number || purchase.invoice_number || null;
+          purchase.invoice_id = params.p_invoice_id || purchase.invoice_id || null;
+          purchase.receipt_url = params.p_receipt_url || purchase.receipt_url || null;
+          purchase.billed_at = purchase.billed_at || params.p_billed_at || null;
+          if (params.p_event_occurred_at && (!purchase.last_event_occurred_at || incomingMs >= storedMs)) {
+            purchase.last_event_occurred_at = params.p_event_occurred_at;
+          }
           purchase.updated_at = nowIso;
-        } else if (params.p_price_id && params.p_product_id && custId) {
+        } else if (!purchase && params.p_price_id && params.p_product_id && custId) {
           if (subId && !sub) {
             throw Object.assign(new Error(`Parent subscription ${subId} must exist before inserting purchase ${txnId}`), { status: 409 });
           }
@@ -443,17 +483,53 @@ function createMockSupabase(seed = {}) {
             customer_email: params.p_customer_email || null,
             subscription_id: subId,
             amount_cents: params.p_amount_cents ?? 0,
-            currency: params.p_currency || 'USD',
+            currency: inCurrency || 'USD',
             status: params.p_purchase_status || 'completed',
             product_id: params.p_product_id,
             price_id: params.p_price_id,
             is_lifetime: Boolean(params.p_is_lifetime),
             invoice_number: params.p_invoice_number || null,
+            invoice_id: params.p_invoice_id || null,
             receipt_url: params.p_receipt_url || null,
+            billed_at: params.p_billed_at || null,
+            last_event_occurred_at: params.p_event_occurred_at || null,
             created_at: nowIso,
             updated_at: nowIso,
           };
           state.purchases.set(txnId, purchase);
+        }
+
+        const hasFinPayload = Boolean(
+          inCurrency || inPayoutCurrency ||
+          params.p_amount_cents != null || params.p_subtotal_cents != null ||
+          params.p_discount_cents != null || params.p_tax_cents != null ||
+          params.p_fee_cents != null || params.p_earnings_cents != null ||
+          params.p_payout_subtotal_cents != null || params.p_payout_discount_cents != null ||
+          params.p_payout_tax_cents != null || params.p_payout_total_cents != null ||
+          params.p_payout_fee_cents != null || params.p_payout_earnings_cents != null ||
+          params.p_payout_exchange_rate != null || params.p_payout_fee_rate != null
+        );
+        if (purchase && !params.p_adjustment_id && !purchaseStale && hasFinPayload) {
+          const prevFin = state.purchase_financials.get(txnId) || {};
+          state.purchase_financials.set(txnId, {
+            purchase_id: txnId,
+            transaction_currency: inCurrency ?? prevFin.transaction_currency ?? null,
+            gross_amount_cents: params.p_amount_cents != null && (params.p_amount_cents > 0 || (prevFin.gross_amount_cents ?? 0) <= 0) ? params.p_amount_cents : (prevFin.gross_amount_cents ?? null),
+            subtotal_cents: params.p_subtotal_cents ?? prevFin.subtotal_cents ?? null,
+            discount_cents: params.p_discount_cents ?? prevFin.discount_cents ?? null,
+            tax_cents: params.p_tax_cents ?? prevFin.tax_cents ?? null,
+            fee_cents: params.p_fee_cents ?? prevFin.fee_cents ?? null,
+            earnings_cents: params.p_earnings_cents ?? prevFin.earnings_cents ?? null,
+            payout_currency: inPayoutCurrency ?? prevFin.payout_currency ?? null,
+            payout_subtotal_cents: params.p_payout_subtotal_cents ?? prevFin.payout_subtotal_cents ?? null,
+            payout_discount_cents: params.p_payout_discount_cents ?? prevFin.payout_discount_cents ?? null,
+            payout_tax_cents: params.p_payout_tax_cents ?? prevFin.payout_tax_cents ?? null,
+            payout_total_cents: params.p_payout_total_cents ?? prevFin.payout_total_cents ?? null,
+            payout_fee_cents: params.p_payout_fee_cents ?? prevFin.payout_fee_cents ?? null,
+            payout_earnings_cents: params.p_payout_earnings_cents ?? prevFin.payout_earnings_cents ?? null,
+            payout_exchange_rate: params.p_payout_exchange_rate ?? prevFin.payout_exchange_rate ?? null,
+            payout_fee_rate: params.p_payout_fee_rate ?? prevFin.payout_fee_rate ?? null,
+          });
         }
 
         if (params.p_adjustment_id) {
@@ -1096,5 +1172,69 @@ describe('3. Phase B Account UI, Checkout Success States & Invariants', () => {
     assert.ok(accountJs.includes('>Account</span>'));
     assert.ok(accountJs.includes('title="Signed in as ${escapeHtml(email)}"'));
     assert.ok(!accountJs.includes("text: 'CHECKING'"));
+  });
+
+  test('Webhook and sync enrichment preserve non-USD currency, billed_at, invoice_id, and purchase_financials', async () => {
+    const userObj = { id: USER_ID, email: 'eur@example.com', email_confirmed_at: '2026-11-20T16:48:58Z' };
+    const db = createMockSupabase({ users: { valid_eur_jwt: userObj } });
+    const subEvt = makeSubEvent('subscription.activated', { event_id: 'evt_eur_sub' });
+    await webhookModule.processEvent(subEvt, subEvt.event_id, subEvt.occurred_at, { db });
+
+    const basePaid = makeTxnEvent({
+      event_id: 'evt_eur_paid',
+      event_type: 'transaction.paid',
+      occurred_at: '2026-11-21T00:00:00Z',
+      currency: 'EUR',
+      total: '450',
+      status: 'paid',
+    });
+    const paidEvt = {
+      ...basePaid,
+      data: {
+        ...basePaid.data,
+        currency_code: 'EUR',
+        details: { totals: { subtotal: '450', total: '450', currency_code: 'EUR' } },
+      },
+    };
+    await webhookModule.processEvent(paidEvt, paidEvt.event_id, paidEvt.occurred_at, {
+      db,
+      paddle: { getSubscription: async () => subEvt.data },
+    });
+
+    const baseDone = makeTxnEvent({
+      event_id: 'evt_eur_done',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-11-21T00:01:00Z',
+      currency: 'EUR',
+      total: '450',
+      status: 'completed',
+    });
+    const completedEvt = {
+      ...baseDone,
+      data: {
+        ...baseDone.data,
+        currency_code: 'EUR',
+        billed_at: '2026-11-21T00:00:15Z',
+        invoice_id: 'inv_eur_1',
+        details: {
+          totals: { subtotal: '450', discount: '0', tax: '0', total: '450', fee: '40', earnings: '410', currency_code: 'EUR' },
+          payout_totals: { total: '475', fee: '42', earnings: '433', currency_code: 'USD', exchange_rate: '1.05500000', fee_rate: '0.050000' },
+        },
+      },
+    };
+    await webhookModule.processEvent(completedEvt, completedEvt.event_id, completedEvt.occurred_at, {
+      db,
+      paddle: { getSubscription: async () => subEvt.data },
+    });
+
+    const purch = db.state.purchases.get(TXN_ID);
+    const fin = db.state.purchase_financials.get(TXN_ID);
+    assert.equal(purch.currency, 'EUR');
+    assert.equal(purch.amount_cents, 450);
+    assert.equal(purch.billed_at, '2026-11-21T00:00:15Z');
+    assert.equal(purch.invoice_id, 'inv_eur_1');
+    assert.equal(fin.transaction_currency, 'EUR');
+    assert.equal(fin.earnings_cents, 410);
+    assert.equal(fin.payout_earnings_cents, 433);
   });
 });

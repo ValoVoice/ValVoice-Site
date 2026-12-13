@@ -206,7 +206,7 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
         console.warn(`[Sync] Failed to bootstrap parent subscription ${liveTxn.subscription_id}:`, e.message);
       }
     }
-    await persistTransactionViaRpc(liveTxn, {
+    const { rpcResult } = await persistTransactionViaRpc(liveTxn, {
       userId: user.id,
       fetchCustomerEmail: false,
       purchaseStatus: liveStatus,
@@ -215,6 +215,11 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
       paddleUpdatedAt: liveTxn.updated_at || null,
       skipParentBootstrap: true,
     }, db, paddle);
+    if (rpcResult?.outcome === 'ownership_conflict') {
+      console.warn(`[Sync] Ownership conflict blocked on ${liveStatus} transaction ${liveTxn.id}`);
+      if (seenTxns) seenTxns.set(liveTxn.id, 'unauthorized');
+      return { changed: false, status: 'unauthorized' };
+    }
     if (seenTxns) seenTxns.set(liveTxn.id, liveStatus);
     return { changed: true, status: liveStatus, isLifetime: validation.isLifetime };
   }
@@ -295,7 +300,7 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
   }
 
   // First persist base purchase row
-  await persistTransactionViaRpc(liveTxn, {
+  const { rpcResult } = await persistTransactionViaRpc(liveTxn, {
     userId: user.id,
     fetchCustomerEmail: false,
     purchaseStatus: effectiveStatus,
@@ -304,6 +309,12 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
     paddleUpdatedAt: liveTxn.updated_at || null,
     skipParentBootstrap: true,
   }, db, paddle);
+
+  if (rpcResult?.outcome === 'ownership_conflict') {
+    console.warn(`[Sync] Ownership conflict blocked on ${effectiveStatus} transaction ${liveTxn.id}`);
+    if (seenTxns) seenTxns.set(liveTxn.id, 'unauthorized');
+    return { changed: false, status: 'unauthorized' };
+  }
 
   // Persist every Paddle adjustment idempotently and apply final entitlement effect on the last one
   for (let i = 0; i < sortedAdjustments.length; i += 1) {

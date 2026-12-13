@@ -738,6 +738,7 @@ describe('Phase 1 Billing Integrity Database Foundations & Regression Verificati
       billingCustomers,
       subscriptions,
       purchases,
+      purchaseFinancials: new Map(),
       adjustments,
       entitlements,
       webhookEvents,
@@ -751,6 +752,7 @@ describe('Phase 1 Billing Integrity Database Foundations & Regression Verificati
         billingCustomers: new Map([...billingCustomers.entries()].map(([k, v]) => [k, { ...v }])),
         subscriptions: new Map([...subscriptions.entries()].map(([k, v]) => [k, { ...v }])),
         purchases: new Map([...purchases.entries()].map(([k, v]) => [k, { ...v }])),
+        purchaseFinancials: new Map([...state.purchaseFinancials.entries()].map(([k, v]) => [k, { ...v }])),
         adjustments: new Map([...adjustments.entries()].map(([k, v]) => [k, { ...v }])),
         entitlements: new Map([...entitlements.entries()].map(([k, v]) => [k, { ...v }])),
         webhookEvents: new Map([...webhookEvents.entries()].map(([k, v]) => [k, { ...v }])),
@@ -804,7 +806,14 @@ describe('Phase 1 Billing Integrity Database Foundations & Regression Verificati
     }
 
     function assertTableRole(role, table, op) {
-      const newPrivateTables = new Set(['billing_customers', 'adjustments', 'orphaned_billing_records', 'reconciliation_runs', 'webhook_events']);
+      const newPrivateTables = new Set([
+        'billing_customers',
+        'adjustments',
+        'orphaned_billing_records',
+        'reconciliation_runs',
+        'webhook_events',
+        'purchase_financials',
+      ]);
       if (role === 'postgres') return;
       if (role === 'service_role' && ['SELECT', 'INSERT', 'UPDATE', 'DELETE'].includes(op)) return;
       if (newPrivateTables.has(table) || role === 'anon' || role === 'PUBLIC') {
@@ -1126,22 +1135,98 @@ describe('Phase 1 Billing Integrity Database Foundations & Regression Verificati
         const userExists = params.user_id ? authUsers.has(params.user_id) : false;
         const effectiveUserId = purchase?.user_id || sub?.user_id || cust?.user_id || (userExists ? params.user_id : null);
 
-        if (purchase && params.purchase_status) {
-          purchase.status = params.purchase_status;
+        if (purchase && params.customer_id && purchase.customer_id && params.customer_id !== purchase.customer_id) {
+          orphanedRecords.set(`purchase_cust_conflict:${txnId}`, {
+            entity_type: 'purchase',
+            paddle_transaction_id: txnId,
+            paddle_customer_id: purchase.customer_id,
+            original_user_id: purchase.user_id || null,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+          });
+          return { applied: false, outcome: 'ownership_conflict' };
+        }
+
+        const inCurrency = params.currency ? String(params.currency).trim().toUpperCase().slice(0, 3) : null;
+        const inPayoutCurrency = params.payout_currency ? String(params.payout_currency).trim().toUpperCase().slice(0, 3) : null;
+        const incomingMs = params.event_occurred_at ? new Date(params.event_occurred_at).getTime() : null;
+        const storedMs = purchase?.last_event_occurred_at ? new Date(purchase.last_event_occurred_at).getTime() : null;
+        const purchaseStale = Boolean(purchase && incomingMs !== null && storedMs !== null && incomingMs < storedMs);
+
+        if (purchase && !purchaseStale) {
+          let nextStatus = params.purchase_status || purchase.status;
+          if (!params.adjustment_id && ['refunded', 'disputed'].includes(purchase.status) && ['completed', 'paid', 'payment_failed'].includes(nextStatus)) {
+            nextStatus = purchase.status;
+          } else if (!params.adjustment_id && purchase.status === 'completed' && ['paid', 'payment_failed'].includes(nextStatus)) {
+            nextStatus = purchase.status;
+          }
+          purchase.status = nextStatus;
+          purchase.customer_id = purchase.customer_id || custId;
+          purchase.subscription_id = purchase.subscription_id || (!params.adjustment_id && sub ? sub.id : null);
+          if (!params.adjustment_id && params.amount_cents != null && (params.amount_cents > 0 || (purchase.amount_cents ?? 0) <= 0)) {
+            purchase.amount_cents = params.amount_cents;
+          }
+          if (!params.adjustment_id && inCurrency) {
+            purchase.currency = inCurrency;
+          }
+          if (!params.adjustment_id && params.product_id) purchase.product_id = params.product_id;
+          if (!params.adjustment_id && params.price_id) purchase.price_id = params.price_id;
+          purchase.is_lifetime = Boolean(purchase.is_lifetime || (!params.adjustment_id && params.is_lifetime));
+          purchase.billed_at = purchase.billed_at || params.billed_at || null;
+          purchase.invoice_id = params.invoice_id || purchase.invoice_id || null;
+          if (params.event_occurred_at && (!purchase.last_event_occurred_at || incomingMs >= storedMs)) {
+            purchase.last_event_occurred_at = params.event_occurred_at;
+          }
         } else if (!purchase && params.price_id && params.product_id && custId) {
           purchase = {
             id: txnId,
             user_id: effectiveUserId,
             customer_id: custId,
             subscription_id: params.subscription_id || null,
-            amount_cents: params.amount_cents || 0,
-            currency: params.currency || 'USD',
+            amount_cents: params.amount_cents ?? 0,
+            currency: inCurrency || 'USD',
             status: params.purchase_status || 'completed',
             product_id: params.product_id,
             price_id: params.price_id,
             is_lifetime: Boolean(params.is_lifetime),
+            billed_at: params.billed_at || null,
+            invoice_id: params.invoice_id || null,
+            last_event_occurred_at: params.event_occurred_at || null,
           };
           purchases.set(txnId, purchase);
+        }
+
+        const hasFinPayload = Boolean(
+          inCurrency || inPayoutCurrency ||
+          params.amount_cents != null || params.subtotal_cents != null ||
+          params.discount_cents != null || params.tax_cents != null ||
+          params.fee_cents != null || params.earnings_cents != null ||
+          params.payout_subtotal_cents != null || params.payout_discount_cents != null ||
+          params.payout_tax_cents != null || params.payout_total_cents != null ||
+          params.payout_fee_cents != null || params.payout_earnings_cents != null ||
+          params.payout_exchange_rate != null || params.payout_fee_rate != null
+        );
+        if (purchase && !params.adjustment_id && !purchaseStale && hasFinPayload) {
+          const prevFin = state.purchaseFinancials.get(txnId) || {};
+          state.purchaseFinancials.set(txnId, {
+            purchase_id: txnId,
+            transaction_currency: inCurrency ?? prevFin.transaction_currency ?? null,
+            gross_amount_cents: params.amount_cents != null && (params.amount_cents > 0 || (prevFin.gross_amount_cents ?? 0) <= 0) ? params.amount_cents : (prevFin.gross_amount_cents ?? null),
+            subtotal_cents: params.subtotal_cents ?? prevFin.subtotal_cents ?? null,
+            discount_cents: params.discount_cents ?? prevFin.discount_cents ?? null,
+            tax_cents: params.tax_cents ?? prevFin.tax_cents ?? null,
+            fee_cents: params.fee_cents ?? prevFin.fee_cents ?? null,
+            earnings_cents: params.earnings_cents ?? prevFin.earnings_cents ?? null,
+            payout_currency: inPayoutCurrency ?? prevFin.payout_currency ?? null,
+            payout_subtotal_cents: params.payout_subtotal_cents ?? prevFin.payout_subtotal_cents ?? null,
+            payout_discount_cents: params.payout_discount_cents ?? prevFin.payout_discount_cents ?? null,
+            payout_tax_cents: params.payout_tax_cents ?? prevFin.payout_tax_cents ?? null,
+            payout_total_cents: params.payout_total_cents ?? prevFin.payout_total_cents ?? null,
+            payout_fee_cents: params.payout_fee_cents ?? prevFin.payout_fee_cents ?? null,
+            payout_earnings_cents: params.payout_earnings_cents ?? prevFin.payout_earnings_cents ?? null,
+            payout_exchange_rate: params.payout_exchange_rate ?? prevFin.payout_exchange_rate ?? null,
+            payout_fee_rate: params.payout_fee_rate ?? prevFin.payout_fee_rate ?? null,
+          });
         }
 
         if (params.adjustment_id) {
@@ -1682,6 +1767,71 @@ describe('Phase 1 Billing Integrity Database Foundations & Regression Verificati
     assert.equal(sim.state.billingCustomers.has('ctm_rollback_test'), false, 'Customer write must roll back atomically');
     assert.equal(sim.state.subscriptions.has('sub_rollback_test'), false, 'Subscription write must roll back atomically');
     assert.equal(sim.state.entitlements.size, 1, 'Protected manual grant must remain the sole entitlement after rollback');
+  });
+
+  test('Stage 2 migration adds purchase_financials RLS, drops old 28-param RPC overload, and protects financial ledger', () => {
+    const stage2Sql = fs.readFileSync(
+      path.join(__dirname, '..', 'supabase', 'migrations', '20261212000000_purchase_enrichment_and_financial_ledger.sql'),
+      'utf8'
+    );
+
+    assert.match(stage2Sql, /ALTER TABLE public\.purchases[\s\S]*ADD COLUMN IF NOT EXISTS billed_at TIMESTAMPTZ,[\s\S]*ADD COLUMN IF NOT EXISTS invoice_id VARCHAR\(64\);/);
+    assert.match(stage2Sql, /CREATE TABLE IF NOT EXISTS public\.purchase_financials/);
+    assert.match(stage2Sql, /ALTER TABLE public\.purchase_financials ENABLE ROW LEVEL SECURITY;/);
+    assert.match(stage2Sql, /CREATE POLICY "No public access to purchase financials"[\s\S]*TO authenticated, anon[\s\S]*USING \(FALSE\)[\s\S]*WITH CHECK \(FALSE\);/);
+    assert.match(stage2Sql, /REVOKE ALL ON TABLE public\.purchase_financials FROM PUBLIC, anon, authenticated, service_role;/);
+    assert.match(stage2Sql, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.purchase_financials TO service_role;/);
+    assert.match(stage2Sql, /DROP FUNCTION IF EXISTS public\.apply_purchase_and_adjustment\(/);
+    assert.match(stage2Sql, /CREATE OR REPLACE FUNCTION public\.apply_purchase_and_adjustment\(/);
+    assert.match(stage2Sql, /SECURITY DEFINER\s+SET search_path = ''/);
+    assert.match(stage2Sql, /GRANT EXECUTE ON FUNCTION public\.apply_purchase_and_adjustment\([\s\S]*?\)\s+TO service_role;/);
+    assert.match(stage2Sql, /NOTIFY pgrst, 'reload schema';/);
+
+    const sim = createPhase1PostgresSimulator();
+    // Ordinary authenticated/anon users must never read purchase_financials
+    assert.throws(() => sim.assertTableRole('authenticated', 'purchase_financials', 'SELECT'), /permission denied/);
+    assert.throws(() => sim.assertTableRole('anon', 'purchase_financials', 'SELECT'), /permission denied/);
+    assert.doesNotThrow(() => sim.assertTableRole('service_role', 'purchase_financials', 'SELECT'));
+
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: 'txn_s2_schema_1',
+      customer_id: 'ctm_s2_schema_1',
+      user_id: PROTECTED_USER_ID,
+      amount_cents: 1999,
+      currency: 'EUR',
+      purchase_status: 'completed',
+      product_id: 'pro_01m7jk5h34kfsq3n39tezz0qec',
+      price_id: 'pri_01lifetime',
+      is_lifetime: true,
+      billed_at: '2026-12-01T00:00:00Z',
+      invoice_id: 'inv_s2_schema_1',
+      subtotal_cents: 1700,
+      tax_cents: 299,
+      fee_cents: 120,
+      earnings_cents: 1580,
+      entitlement_effect: 'grant_lifetime',
+    });
+    assert.equal(sim.state.purchases.get('txn_s2_schema_1').currency, 'EUR');
+    assert.equal(sim.state.purchaseFinancials.get('txn_s2_schema_1').earnings_cents, 1580);
+
+    // Adjustment cannot reset is_lifetime and conflicting customer_id returns ownership_conflict
+    sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: 'txn_s2_schema_1',
+      adjustment_id: 'adj_s2_schema_1',
+      adjustment_action: 'refund',
+      adjustment_status: 'pending_approval',
+      is_lifetime: false,
+    });
+    assert.equal(sim.state.purchases.get('txn_s2_schema_1').is_lifetime, true);
+
+    const conflict = sim.applyPurchaseAndAdjustment('service_role', {
+      transaction_id: 'txn_s2_schema_1',
+      customer_id: 'ctm_conflict_other',
+      purchase_status: 'completed',
+    });
+    assert.equal(conflict.applied, false);
+    assert.equal(conflict.outcome, 'ownership_conflict');
+    assert.equal(sim.state.purchases.get('txn_s2_schema_1').customer_id, 'ctm_s2_schema_1');
   });
 });
 

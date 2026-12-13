@@ -344,12 +344,17 @@ async function handleTransactionPaid(event, occurredAt, deps = {}) {
 
   // Paid is an interim state before transaction.completed: persist purchase as 'paid'
   // and NEVER grant Pro entitlement prematurely or mark checkout_sessions completed.
-  await persistTransactionViaRpc(txn, {
+  const { rpcResult } = await persistTransactionViaRpc(txn, {
     purchaseStatus: 'paid',
     entitlementEffect: 'none',
     occurredAt,
     paddleUpdatedAt: txn.updated_at || null,
   }, db, paddle);
+
+  if (rpcResult?.outcome === 'ownership_conflict') {
+    console.warn(`[Webhook] Ownership conflict blocked on transaction.paid for ${txn.id}`);
+    return { ignored: false, diagnostic: 'ownership_conflict' };
+  }
 
   return { ignored: false };
 }
@@ -399,13 +404,18 @@ async function handleTransactionCompleted(event, occurredAt, deps = {}) {
     entitlementEffect = 'grant_lifetime';
   }
 
-  const { userId, isLifetime, billingEmail } = await persistTransactionViaRpc(txn, {
+  const { rpcResult, userId, isLifetime, billingEmail } = await persistTransactionViaRpc(txn, {
     purchaseStatus,
     entitlementEffect,
     revokeSubscriptionEntitlement: revokeSubEntitlement,
     occurredAt,
     paddleUpdatedAt: txn.updated_at || null,
   }, db, paddle);
+
+  if (rpcResult?.outcome === 'ownership_conflict') {
+    console.warn(`[Webhook] Ownership conflict blocked on transaction.completed for ${txn.id}`);
+    return { ignored: false, diagnostic: 'ownership_conflict' };
+  }
 
   await markCheckoutSessionCompleted(txn.id, txn.customer_id || null, db);
 
@@ -440,12 +450,17 @@ async function handleTransactionPaymentFailed(event, occurredAt, deps = {}) {
   }
 
   // Record payment_failed purchase attempt without granting entitlement or extending subscription periods.
-  await persistTransactionViaRpc(txn, {
+  const { rpcResult } = await persistTransactionViaRpc(txn, {
     purchaseStatus: 'payment_failed',
     entitlementEffect: 'none',
     occurredAt,
     paddleUpdatedAt: txn.updated_at || null,
   }, db, paddle);
+
+  if (rpcResult?.outcome === 'ownership_conflict') {
+    console.warn(`[Webhook] Ownership conflict blocked on transaction.payment_failed for ${txn.id}`);
+    return { ignored: false, diagnostic: 'ownership_conflict' };
+  }
 
   return { ignored: false };
 }

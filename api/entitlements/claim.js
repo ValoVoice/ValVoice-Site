@@ -18,12 +18,13 @@
 const { validateEnv } = require('../../lib/env');
 const defaultDb = require('../../lib/supabase');
 const defaultPaddle = require('../../lib/paddle');
-const { extractBillingEmail } = require('../../lib/webhook');
+const { extractBillingEmail, normalizeCurrencyCode } = require('../../lib/webhook');
 const {
   validatePaddleItems,
   checkCustomerOwnership,
   applySubscriptionStateRpc,
   applyPurchaseAndAdjustmentRpc,
+  extractTransactionFinancials,
   summarizeTransactionAdjustments,
 } = require('../../lib/entitlements');
 const { json, handleMethodAndCors, extractBearerToken, readRawBody, withErrorHandling } = require('../../lib/http');
@@ -214,20 +215,23 @@ async function claimPurchase(req, res, deps = {}) {
     }
   }
 
+  const financials = extractTransactionFinancials(liveTxn);
+
   const purchaseResult = await applyPurchaseAndAdjustmentRpc({
     transactionId: txnId,
     customerId,
     userId: user.id,
     customerEmail: billingEmail,
     subscriptionId: subId,
-    amountCents: purchase?.amount_cents ?? (Number.parseInt(liveTxn?.details?.totals?.total ?? 0, 10) || 0),
-    currency: purchase?.currency || (liveTxn?.details?.totals?.currency_code || liveTxn?.currency_code || 'USD').toUpperCase().slice(0, 3),
+    ...financials,
+    amountCents: financials.amountCents ?? purchase?.amount_cents ?? null,
+    currency: financials.currency || normalizeCurrencyCode(purchase?.currency) || null,
     purchaseStatus: 'completed',
     productId: itemValidation.productId,
     priceId: itemValidation.priceId,
     isLifetime,
-    invoiceNumber: purchase?.invoice_number || liveTxn?.invoice_number || null,
-    receiptUrl: purchase?.receipt_url || liveTxn?.receipt_url || null,
+    invoiceNumber: financials.invoiceNumber || purchase?.invoice_number || null,
+    receiptUrl: financials.receiptUrl || purchase?.receipt_url || null,
     occurredAt: null,
     paddleUpdatedAt: liveTxn?.updated_at || null,
     entitlementEffect: isLifetime ? 'grant_lifetime' : 'none',

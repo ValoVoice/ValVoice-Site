@@ -137,6 +137,7 @@ function createIntegrityDb(seed = {}) {
     billing_customers: new Map(Object.entries(seed.billing_customers || {})),
     subscriptions: new Map(Object.entries(seed.subscriptions || {})),
     purchases: new Map(Object.entries(seed.purchases || {})),
+    purchase_financials: new Map(Object.entries(seed.purchase_financials || {})),
     adjustments: new Map(Object.entries(seed.adjustments || {})),
     entitlements: new Map(Object.entries(seed.entitlements || {})),
     webhook_events: new Map(Object.entries(seed.webhook_events || {})),
@@ -159,7 +160,7 @@ function createIntegrityDb(seed = {}) {
   function cloneState() {
     const snap = {};
     for (const table of [
-      'profiles', 'billing_customers', 'subscriptions', 'purchases', 'adjustments',
+      'profiles', 'billing_customers', 'subscriptions', 'purchases', 'purchase_financials', 'adjustments',
       'entitlements', 'webhook_events', 'orphaned_billing_records', 'checkout_sessions', 'sync_rate_limits',
     ]) {
       snap[table] = new Map([...state[table].entries()].map(([k, v]) => [k, structuredClone(v)]));
@@ -188,6 +189,7 @@ function createIntegrityDb(seed = {}) {
     if (table === 'webhook_events') return 'event_id';
     if (table === 'billing_customers') return 'paddle_customer_id';
     if (table === 'sync_rate_limits') return 'user_id';
+    if (table === 'purchase_financials') return 'purchase_id';
     return 'id';
   }
 
@@ -569,6 +571,26 @@ function createIntegrityDb(seed = {}) {
           effectiveUserId = null;
         }
 
+        const normStr = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+        const normCurr = (v) => {
+          const s = normStr(v);
+          return s ? s.toUpperCase().slice(0, 3) : null;
+        };
+
+        if (purchase && normStr(purchase.customer_id) && normStr(params.p_customer_id) && normStr(params.p_customer_id) !== normStr(purchase.customer_id)) {
+          state.orphaned_billing_records.set(crypto.randomUUID(), {
+            entity_type: 'purchase',
+            paddle_subscription_id: subId,
+            paddle_customer_id: purchase.customer_id,
+            paddle_transaction_id: txnId,
+            original_user_id: purchase.user_id || null,
+            orphan_reason: 'ownership_conflict',
+            resolution_status: 'open',
+            metadata: { existing_customer_id: purchase.customer_id, conflicting_customer_id: normStr(params.p_customer_id), source: 'purchases_customer_id' },
+          });
+          return [{ applied: false, outcome: 'ownership_conflict', transaction_id: txnId, adjustment_id: params.p_adjustment_id || null, resolved_user_id: purchase.user_id || null, purchase_status: purchase.status || null, adjustment_status: null, entitlement_status: null }];
+        }
+
         if (cust && effectiveUserId && cust.user_id !== effectiveUserId) {
           state.orphaned_billing_records.set(crypto.randomUUID(), {
             entity_type: 'purchase',
@@ -589,25 +611,60 @@ function createIntegrityDb(seed = {}) {
         });
         const hasPreRevoking = preSummary.effectivePurchaseStatus !== 'completed';
 
+        const inCurrency = normCurr(params.p_currency);
+        const inPayoutCurrency = normCurr(params.p_payout_currency);
+        const inProdId = normStr(params.p_product_id);
+        const inPriceId = normStr(params.p_price_id);
+        const inInvNum = normStr(params.p_invoice_number);
+        const inInvId = normStr(params.p_invoice_id);
+        const inReceiptUrl = normStr(params.p_receipt_url);
+        const inEmail = normStr(params.p_customer_email)?.toLowerCase() || null;
+        let purchaseStale = false;
+
         if (purchase) {
-          let nextStatus = params.p_purchase_status || purchase.status;
           const incomingMs = params.p_event_occurred_at ? new Date(params.p_event_occurred_at).getTime() : null;
           const storedMs = purchase.last_event_occurred_at ? new Date(purchase.last_event_occurred_at).getTime() : null;
-          if (!params.p_adjustment_id && ['refunded', 'disputed'].includes(purchase.status) && ['completed', 'paid', 'payment_failed'].includes(nextStatus)) {
-            nextStatus = purchase.status;
-          } else if (!params.p_adjustment_id && purchase.status === 'completed' && ['paid', 'payment_failed'].includes(nextStatus)) {
-            nextStatus = purchase.status;
-          } else if (incomingMs !== null && storedMs !== null && incomingMs < storedMs) {
-            nextStatus = purchase.status;
+          purchaseStale = incomingMs !== null && storedMs !== null && incomingMs < storedMs;
+          if (!purchaseStale) {
+            let nextStatus = params.p_purchase_status || purchase.status;
+            if (!params.p_adjustment_id && ['refunded', 'disputed'].includes(purchase.status) && ['completed', 'paid', 'payment_failed'].includes(nextStatus)) {
+              nextStatus = purchase.status;
+            } else if (!params.p_adjustment_id && purchase.status === 'completed' && ['paid', 'payment_failed'].includes(nextStatus)) {
+              nextStatus = purchase.status;
+            }
+            const nextEventTs = !params.p_event_occurred_at
+              ? purchase.last_event_occurred_at
+              : (!purchase.last_event_occurred_at || incomingMs >= storedMs ? params.p_event_occurred_at : purchase.last_event_occurred_at);
+            const inUpdMs = params.p_paddle_updated_at ? new Date(params.p_paddle_updated_at).getTime() : null;
+            const prevUpdMs = purchase.last_paddle_updated_at ? new Date(purchase.last_paddle_updated_at).getTime() : null;
+            const nextPaddleUpd = !params.p_paddle_updated_at
+              ? purchase.last_paddle_updated_at
+              : (!purchase.last_paddle_updated_at || inUpdMs >= prevUpdMs ? params.p_paddle_updated_at : purchase.last_paddle_updated_at);
+
+            purchase.user_id = purchase.user_id || effectiveUserId;
+            purchase.customer_id = normStr(purchase.customer_id) || custId;
+            purchase.customer_email = inEmail || purchase.customer_email;
+            purchase.subscription_id = purchase.subscription_id || (!params.p_adjustment_id && sub ? subId : null);
+            if (!params.p_adjustment_id && params.p_amount_cents !== null && params.p_amount_cents !== undefined &&
+                (params.p_amount_cents > 0 || (purchase.amount_cents ?? 0) <= 0)) {
+              purchase.amount_cents = params.p_amount_cents;
+            }
+            if (!params.p_adjustment_id && inCurrency) {
+              purchase.currency = inCurrency;
+            }
+            purchase.status = nextStatus;
+            if (!params.p_adjustment_id && inProdId) purchase.product_id = inProdId;
+            if (!params.p_adjustment_id && inPriceId) purchase.price_id = inPriceId;
+            purchase.is_lifetime = Boolean(purchase.is_lifetime || (!params.p_adjustment_id && params.p_is_lifetime));
+            purchase.invoice_number = inInvNum || purchase.invoice_number || null;
+            purchase.invoice_id = inInvId || purchase.invoice_id || null;
+            purchase.receipt_url = inReceiptUrl || purchase.receipt_url || null;
+            purchase.billed_at = purchase.billed_at || params.p_billed_at || null;
+            purchase.last_event_occurred_at = nextEventTs || null;
+            purchase.last_paddle_updated_at = nextPaddleUpd || null;
+            purchase.updated_at = nowIso;
           }
-          purchase.user_id = purchase.user_id || effectiveUserId;
-          purchase.customer_email = params.p_customer_email || purchase.customer_email;
-          purchase.status = nextStatus;
-          if (params.p_event_occurred_at) {
-            purchase.last_event_occurred_at = params.p_event_occurred_at;
-          }
-          purchase.updated_at = nowIso;
-        } else if (params.p_price_id && params.p_product_id && custId) {
+        } else if (inPriceId && inProdId && custId) {
           if (subId && !sub) {
             throw Object.assign(new Error(`Parent subscription ${subId} must exist before inserting purchase ${txnId}`), { status: 409 });
           }
@@ -620,22 +677,62 @@ function createIntegrityDb(seed = {}) {
             id: txnId,
             user_id: effectiveUserId,
             customer_id: custId,
-            customer_email: params.p_customer_email || null,
+            customer_email: inEmail,
             subscription_id: subId,
             amount_cents: params.p_amount_cents ?? 0,
-            currency: params.p_currency || 'USD',
+            currency: inCurrency || 'USD',
             status: initStatus,
-            product_id: params.p_product_id,
-            price_id: params.p_price_id,
+            product_id: inProdId,
+            price_id: inPriceId,
             is_lifetime: Boolean(params.p_is_lifetime),
-            invoice_number: params.p_invoice_number || null,
-            receipt_url: params.p_receipt_url || null,
+            invoice_number: inInvNum,
+            invoice_id: inInvId,
+            receipt_url: inReceiptUrl,
+            billed_at: params.p_billed_at || null,
             last_event_occurred_at: params.p_event_occurred_at || null,
             last_paddle_updated_at: params.p_paddle_updated_at || null,
             created_at: nowIso,
             updated_at: nowIso,
           };
           state.purchases.set(txnId, purchase);
+        }
+
+        const hasFinancialPayload = Boolean(
+          inCurrency || inPayoutCurrency ||
+          params.p_amount_cents != null || params.p_subtotal_cents != null ||
+          params.p_discount_cents != null || params.p_tax_cents != null ||
+          params.p_fee_cents != null || params.p_earnings_cents != null ||
+          params.p_payout_subtotal_cents != null || params.p_payout_discount_cents != null ||
+          params.p_payout_tax_cents != null || params.p_payout_total_cents != null ||
+          params.p_payout_fee_cents != null || params.p_payout_earnings_cents != null ||
+          params.p_payout_exchange_rate != null || params.p_payout_fee_rate != null
+        );
+        if (purchase && !params.p_adjustment_id && !purchaseStale && hasFinancialPayload) {
+          const prevFin = state.purchase_financials.get(txnId) || {};
+          const nextGross = params.p_amount_cents != null && (params.p_amount_cents > 0 || (prevFin.gross_amount_cents ?? 0) <= 0)
+            ? params.p_amount_cents
+            : (prevFin.gross_amount_cents ?? null);
+          state.purchase_financials.set(txnId, {
+            purchase_id: txnId,
+            transaction_currency: inCurrency ?? prevFin.transaction_currency ?? null,
+            gross_amount_cents: nextGross,
+            subtotal_cents: params.p_subtotal_cents ?? prevFin.subtotal_cents ?? null,
+            discount_cents: params.p_discount_cents ?? prevFin.discount_cents ?? null,
+            tax_cents: params.p_tax_cents ?? prevFin.tax_cents ?? null,
+            fee_cents: params.p_fee_cents ?? prevFin.fee_cents ?? null,
+            earnings_cents: params.p_earnings_cents ?? prevFin.earnings_cents ?? null,
+            payout_currency: inPayoutCurrency ?? prevFin.payout_currency ?? null,
+            payout_subtotal_cents: params.p_payout_subtotal_cents ?? prevFin.payout_subtotal_cents ?? null,
+            payout_discount_cents: params.p_payout_discount_cents ?? prevFin.payout_discount_cents ?? null,
+            payout_tax_cents: params.p_payout_tax_cents ?? prevFin.payout_tax_cents ?? null,
+            payout_total_cents: params.p_payout_total_cents ?? prevFin.payout_total_cents ?? null,
+            payout_fee_cents: params.p_payout_fee_cents ?? prevFin.payout_fee_cents ?? null,
+            payout_earnings_cents: params.p_payout_earnings_cents ?? prevFin.payout_earnings_cents ?? null,
+            payout_exchange_rate: params.p_payout_exchange_rate ?? prevFin.payout_exchange_rate ?? null,
+            payout_fee_rate: params.p_payout_fee_rate ?? prevFin.payout_fee_rate ?? null,
+            created_at: prevFin.created_at || nowIso,
+            updated_at: nowIso,
+          });
         }
 
         if (params.p_adjustment_id) {
@@ -3864,5 +3961,458 @@ describe('Phase 8.4 Lite — Billing Lifecycle, Ordering, Revocation & Checkout 
 
     assert.equal(db.state.checkout_sessions.get(sid).status, 'completed');
     assert.equal(db.state.purchases.get('txn_l84_paid_1').status, 'completed');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 13. Stage 2 — Purchase Record Enrichment, Financial Ledger & Identity Guards
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Phase 8.3 — Stage 2 Purchase Enrichment & Financial Ledger Integrity', () => {
+  const { extractTransactionFinancials } = require('../lib/entitlements');
+
+  test('extractTransactionFinancials preserves NULL for absent fields and legitimate 0 when explicitly provided', () => {
+    const empty = extractTransactionFinancials({ id: 'txn_empty' });
+    assert.equal(empty.amountCents, null);
+    assert.equal(empty.currency, null);
+    assert.equal(empty.subtotalCents, null);
+    assert.equal(empty.feeCents, null);
+    assert.equal(empty.earningsCents, null);
+    assert.equal(empty.payoutCurrency, null);
+    assert.equal(empty.payoutExchangeRate, null);
+    assert.equal(empty.billedAt, null);
+    assert.equal(empty.invoiceId, null);
+
+    const zeroFree = extractTransactionFinancials({
+      id: 'txn_zero',
+      currency_code: 'eur',
+      billed_at: '2026-12-01T10:00:00Z',
+      invoice_id: 'inv_zero_1',
+      details: {
+        totals: {
+          subtotal: '999',
+          discount: '999',
+          tax: '0',
+          total: '0',
+          fee: '0',
+          earnings: '0',
+          currency_code: 'EUR',
+        },
+        payout_totals: {
+          subtotal: '1050',
+          discount: '1050',
+          tax: '0',
+          total: '0',
+          fee: '0',
+          earnings: '0',
+          currency_code: 'USD',
+          exchange_rate: '1.05125000',
+          fee_rate: '0.000000',
+        },
+      },
+    });
+    assert.equal(zeroFree.amountCents, 0);
+    assert.equal(zeroFree.currency, 'EUR');
+    assert.equal(zeroFree.subtotalCents, 999);
+    assert.equal(zeroFree.discountCents, 999);
+    assert.equal(zeroFree.taxCents, 0);
+    assert.equal(zeroFree.feeCents, 0);
+    assert.equal(zeroFree.earningsCents, 0);
+    assert.equal(zeroFree.payoutCurrency, 'USD');
+    assert.equal(zeroFree.payoutTotalCents, 0);
+    assert.equal(zeroFree.payoutFeeCents, 0);
+    assert.equal(zeroFree.payoutEarningsCents, 0);
+    assert.equal(zeroFree.payoutExchangeRate, '1.05125000');
+    assert.equal(zeroFree.payoutFeeRate, '0.000000');
+    assert.equal(zeroFree.billedAt, '2026-12-01T10:00:00Z');
+    assert.equal(zeroFree.invoiceId, 'inv_zero_1');
+  });
+
+  test('transaction.paid -> transaction.completed enriches purchase & ledger without clobbering richer values or non-USD currency', async () => {
+    const UID = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaa1';
+    const TXN_ID = 'txn_stage2_enrich_1';
+    const CTM_ID = 'ctm_stage2_enrich_1';
+    const db = createIntegrityDb({
+      users: { tok: { id: UID, email: 'buyer@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' } },
+      profiles: { [UID]: { id: UID, email: 'buyer@example.com', display_id: 'VV-EN1' } },
+      billing_customers: { [CTM_ID]: { paddle_customer_id: CTM_ID, user_id: UID } },
+    });
+
+    // Step 1: Early transaction.paid (minimal payload: subtotal present, fee/payout missing)
+    await webhookHandler.processEvent({
+      event_id: 'evt_s2_paid',
+      event_type: 'transaction.paid',
+      occurred_at: '2026-12-01T10:00:00Z',
+      data: {
+        id: TXN_ID,
+        customer_id: CTM_ID,
+        status: 'paid',
+        currency_code: 'INR',
+        custom_data: { valvoice_user_id: UID },
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+        details: { totals: { subtotal: '150000', total: '177000', tax: '27000', currency_code: 'INR' } },
+      },
+    }, 'evt_s2_paid', '2026-12-01T10:00:00Z', { db });
+
+    const paidPurchase = db.state.purchases.get(TXN_ID);
+    assert.equal(paidPurchase.status, 'paid');
+    assert.equal(paidPurchase.currency, 'INR');
+    assert.equal(paidPurchase.amount_cents, 177000);
+    assert.equal(paidPurchase.billed_at, null);
+    assert.equal(paidPurchase.invoice_id, null);
+
+    // Step 2: Authoritative transaction.completed enriches invoice, billed_at, fees, earnings, and USD settlement payout
+    await webhookHandler.processEvent({
+      event_id: 'evt_s2_done',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-12-01T10:01:00Z',
+      updated_at: '2026-12-01T10:01:02Z',
+      data: {
+        id: TXN_ID,
+        customer_id: CTM_ID,
+        status: 'completed',
+        currency_code: 'INR',
+        billed_at: '2026-12-01T10:00:30Z',
+        invoice_id: 'inv_s2_001',
+        invoice_number: 'VV-2026-1001',
+        receipt_data: { url: 'https://sandbox-my.paddle.com/receipt/inv_s2_001' },
+        custom_data: { valvoice_user_id: UID },
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+        details: {
+          totals: {
+            subtotal: '150000',
+            discount: '0',
+            tax: '27000',
+            total: '177000',
+            fee: '12500',
+            earnings: '137500',
+            currency_code: 'INR',
+          },
+          payout_totals: {
+            subtotal: '1785',
+            discount: '0',
+            tax: '321',
+            total: '2106',
+            fee: '149',
+            earnings: '1636',
+            currency_code: 'USD',
+            exchange_rate: '0.01190000',
+            fee_rate: '0.050000',
+          },
+        },
+      },
+    }, 'evt_s2_done', '2026-12-01T10:01:00Z', { db });
+
+    const donePurchase = db.state.purchases.get(TXN_ID);
+    assert.equal(donePurchase.status, 'completed');
+    assert.equal(donePurchase.currency, 'INR');
+    assert.equal(donePurchase.amount_cents, 177000);
+    assert.equal(donePurchase.is_lifetime, true);
+    assert.equal(donePurchase.billed_at, '2026-12-01T10:00:30Z');
+    assert.equal(donePurchase.invoice_id, 'inv_s2_001');
+    assert.equal(donePurchase.invoice_number, 'VV-2026-1001');
+
+    const fin = db.state.purchase_financials.get(TXN_ID);
+    assert.ok(fin, 'purchase_financials row must be created');
+    assert.equal(fin.transaction_currency, 'INR');
+    assert.equal(fin.gross_amount_cents, 177000);
+    assert.equal(fin.subtotal_cents, 150000);
+    assert.equal(fin.discount_cents, 0);
+    assert.equal(fin.tax_cents, 27000);
+    assert.equal(fin.fee_cents, 12500);
+    assert.equal(fin.earnings_cents, 137500);
+    assert.equal(fin.payout_currency, 'USD');
+    assert.equal(fin.payout_total_cents, 2106);
+    assert.equal(fin.payout_fee_cents, 149);
+    assert.equal(fin.payout_earnings_cents, 1636);
+    assert.equal(fin.payout_exchange_rate, '0.01190000');
+    assert.equal(fin.payout_fee_rate, '0.050000');
+
+    // Step 3: Later incomplete event + stale paid regression event must NOT erase non-USD currency, positive amount, or financials
+    await webhookHandler.processEvent({
+      event_id: 'evt_s2_late_incomplete',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-12-01T10:02:00Z',
+      data: {
+        id: TXN_ID,
+        customer_id: CTM_ID,
+        status: 'completed',
+        custom_data: { valvoice_user_id: UID },
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+        // Omitted totals, currency_code, invoice_id, billed_at
+      },
+    }, 'evt_s2_late_incomplete', '2026-12-01T10:02:00Z', { db });
+
+    await webhookHandler.processEvent({
+      event_id: 'evt_s2_stale_paid',
+      event_type: 'transaction.paid',
+      occurred_at: '2026-12-01T09:59:00Z', // strictly older
+      data: {
+        id: TXN_ID,
+        customer_id: CTM_ID,
+        status: 'paid',
+        currency_code: 'EUR',
+        custom_data: { valvoice_user_id: UID },
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+        details: { totals: { total: '500', subtotal: '500', fee: '50', earnings: '450', currency_code: 'EUR' } },
+      },
+    }, 'evt_s2_stale_paid', '2026-12-01T09:59:00Z', { db });
+
+    const afterPurchase = db.state.purchases.get(TXN_ID);
+    assert.equal(afterPurchase.status, 'completed');
+    assert.equal(afterPurchase.currency, 'INR');
+    assert.equal(afterPurchase.amount_cents, 177000);
+    assert.equal(afterPurchase.invoice_id, 'inv_s2_001');
+    const afterFin = db.state.purchase_financials.get(TXN_ID);
+    assert.equal(afterFin.transaction_currency, 'INR');
+    assert.equal(afterFin.earnings_cents, 137500);
+    assert.equal(afterFin.payout_earnings_cents, 1636);
+
+    // Step 4: Direct RPC attempt with p_amount_cents = 0 cannot clobber known positive 177000
+    await db.rpc('apply_purchase_and_adjustment', {
+      p_transaction_id: TXN_ID,
+      p_customer_id: CTM_ID,
+      p_amount_cents: 0,
+      p_purchase_status: 'paid',
+      p_event_occurred_at: '2026-12-01T10:03:00Z',
+    });
+    assert.equal(db.state.purchases.get(TXN_ID).amount_cents, 177000);
+    assert.equal(db.state.purchases.get(TXN_ID).status, 'completed');
+
+    // Step 5: Refund adjustment cannot reset is_lifetime = true and does not wipe purchase_financials
+    await webhookHandler.processEvent({
+      event_id: 'evt_s2_adj_partial',
+      event_type: 'adjustment.updated',
+      occurred_at: '2026-12-01T10:05:00Z',
+      data: {
+        id: 'adj_s2_part_1',
+        transaction_id: TXN_ID,
+        customer_id: CTM_ID,
+        action: 'refund',
+        status: 'approved',
+        type: 'partial',
+        currency_code: 'INR',
+        items: [{ id: 'ai_1', item_id: 'ti_1', type: 'partial', amount: '10000' }],
+        totals: { total: '10000', currency_code: 'INR' },
+        updated_at: '2026-12-01T10:05:00Z',
+      },
+    }, 'evt_s2_adj_partial', '2026-12-01T10:05:00Z', { db });
+    assert.equal(db.state.purchases.get(TXN_ID).is_lifetime, true);
+    assert.equal(db.state.purchase_financials.get(TXN_ID).earnings_cents, 137500);
+  });
+
+  test('Customer identity conflict on existing purchase rejects safely with ownership_conflict and preserves original purchase', async () => {
+    const UID = 'aaaaaaaa-2222-4222-8222-aaaaaaaaaaa2';
+    const TXN_ID = 'txn_cust_conflict_1';
+    const db = createIntegrityDb({
+      users: { tok: { id: UID, email: 'owner@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' } },
+      profiles: { [UID]: { id: UID, email: 'owner@example.com', display_id: 'VV-CC1' } },
+      billing_customers: { ctm_orig_1: { paddle_customer_id: 'ctm_orig_1', user_id: UID } },
+      purchases: {
+        [TXN_ID]: {
+          id: TXN_ID,
+          user_id: UID,
+          customer_id: 'ctm_orig_1',
+          amount_cents: 2999,
+          currency: 'USD',
+          status: 'completed',
+          product_id: PROD_VALVOICE,
+          price_id: PRICE_LIFETIME,
+          is_lifetime: true,
+        },
+      },
+    });
+
+    const res = await webhookHandler.processEvent({
+      event_id: 'evt_cust_conflict_1',
+      event_type: 'transaction.completed',
+      occurred_at: '2026-12-01T12:00:00Z',
+      data: {
+        id: TXN_ID,
+        customer_id: 'ctm_attacker_999',
+        status: 'completed',
+        currency_code: 'EUR',
+        items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+        details: { totals: { total: '100', currency_code: 'EUR' } },
+      },
+    }, 'evt_cust_conflict_1', '2026-12-01T12:00:00Z', { db });
+
+    assert.equal(res.status, 'processed');
+    assert.equal(res.diagnostic, 'ownership_conflict');
+    assert.equal(db.state.purchases.get(TXN_ID).customer_id, 'ctm_orig_1');
+    assert.equal(db.state.purchases.get(TXN_ID).amount_cents, 2999);
+    assert.equal(db.state.purchases.get(TXN_ID).currency, 'USD');
+    assert.equal(db.state.purchase_financials.has(TXN_ID), false);
+    const orphans = [...db.state.orphaned_billing_records.values()];
+    assert.equal(orphans.length, 1);
+    assert.equal(orphans[0].orphan_reason, 'ownership_conflict');
+  });
+
+  test('Webhook, /api/entitlements/claim, and /api/entitlements/sync produce consistent purchase & financial ledger state', async () => {
+    const UID_A = 'aaaaaaaa-3333-4333-8333-aaaaaaaaaaa3';
+    const UID_B = 'aaaaaaaa-4444-4444-8444-aaaaaaaaaaa4';
+    const liveTxnA = {
+      id: 'txn_claimconsistent1',
+      customer_id: 'ctm_claim_1',
+      status: 'completed',
+      currency_code: 'GBP',
+      billed_at: '2026-12-02T08:00:00Z',
+      invoice_id: 'inv_claim_1',
+      invoice_number: 'VV-GBP-1',
+      custom_data: { valvoice_user_id: UID_A },
+      customer: { email: 'claim@example.com' },
+      items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      details: {
+        totals: { subtotal: '2500', discount: '500', tax: '400', total: '2400', fee: '210', earnings: '2190', currency_code: 'GBP' },
+        payout_totals: { subtotal: '3100', discount: '620', tax: '496', total: '2976', fee: '260', earnings: '2716', currency_code: 'USD', exchange_rate: '1.24000000', fee_rate: '0.050000' },
+      },
+    };
+
+    const dbClaim = createIntegrityDb({
+      users: { tok_a: { id: UID_A, email: 'claim@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' } },
+      profiles: { [UID_A]: { id: UID_A, email: 'claim@example.com', display_id: 'VV-CLM' } },
+    });
+    const paddleA = { getTransaction: async () => liveTxnA };
+    const claimRes = await invokeHandler((req, res) => claimPurchase(req, res, { db: dbClaim, paddle: paddleA }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_a' },
+      body: { transaction_id: 'txn_claimconsistent1' },
+    });
+    assert.equal(claimRes.status, 200);
+    assert.equal(claimRes.body.tier, 'pro');
+
+    const dbSync = createIntegrityDb({
+      users: { tok_b: { id: UID_B, email: 'claim@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' } },
+      profiles: { [UID_B]: { id: UID_B, email: 'claim@example.com', display_id: 'VV-SYN' } },
+    });
+    const liveTxnB = structuredClone(liveTxnA);
+    liveTxnB.custom_data = { valvoice_user_id: UID_B };
+    const paddleB = {
+      getTransaction: async () => liveTxnB,
+      getCustomer: async () => ({ id: 'ctm_claim_1', email: 'claim@example.com' }),
+      listCustomersByEmail: async () => [{ id: 'ctm_claim_1', email: 'claim@example.com' }],
+      listSubscriptionsByCustomer: async () => [],
+      listTransactionsByCustomer: async () => [liveTxnB],
+      listAdjustmentsForTransaction: async () => [],
+    };
+    const syncRes = await invokeHandler((req, res) => syncUserEntitlements(req, res, { db: dbSync, paddle: paddleB }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_b' },
+      body: {},
+    });
+    assert.equal(syncRes.status, 200);
+    assert.equal(syncRes.body.tier, 'pro');
+
+    const pClaim = dbClaim.state.purchases.get('txn_claimconsistent1');
+    const pSync = dbSync.state.purchases.get('txn_claimconsistent1');
+    const fClaim = dbClaim.state.purchase_financials.get('txn_claimconsistent1');
+    const fSync = dbSync.state.purchase_financials.get('txn_claimconsistent1');
+
+    assert.equal(pClaim.currency, 'GBP');
+    assert.equal(pSync.currency, 'GBP');
+    assert.equal(pClaim.amount_cents, 2400);
+    assert.equal(pSync.amount_cents, 2400);
+    assert.equal(pClaim.billed_at, pSync.billed_at);
+    assert.equal(pClaim.invoice_id, pSync.invoice_id);
+    assert.equal(fClaim.earnings_cents, fSync.earnings_cents);
+    assert.equal(fClaim.payout_earnings_cents, fSync.payout_earnings_cents);
+    assert.equal(fClaim.payout_exchange_rate, fSync.payout_exchange_rate);
+    assert.equal(fClaim.payout_fee_rate, fSync.payout_fee_rate);
+  });
+
+  test('Sync stops immediately on RPC ownership_conflict without processing adjustments or completing checkout session', async () => {
+    const UID = 'aaaaaaaa-5555-4555-8555-aaaaaaaaaaa5';
+    const TXN_ID = 'txn_syncconflict1';
+    const SID = 'aaaaaaaa-6666-4666-8666-aaaaaaaaaaa6';
+    const db = createIntegrityDb({
+      users: { tok_sync_conf: { id: UID, email: 'owner@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' } },
+      profiles: { [UID]: { id: UID, email: 'owner@example.com', display_id: 'VV-SCN' } },
+      purchases: {
+        [TXN_ID]: {
+          id: TXN_ID,
+          user_id: null,
+          customer_id: 'ctm_orig_sync',
+          amount_cents: 2999,
+          currency: 'USD',
+          status: 'paid',
+          product_id: PROD_VALVOICE,
+          price_id: PRICE_LIFETIME,
+          is_lifetime: true,
+        },
+      },
+      checkout_sessions: {
+        [SID]: {
+          id: SID,
+          user_id: UID,
+          tier: 'lifetime',
+          status: 'ready',
+          paddle_customer_id: 'ctm_conflicting_sync',
+          paddle_transaction_id: TXN_ID,
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      },
+    });
+
+    const conflictingCompletedTxn = {
+      id: TXN_ID,
+      customer_id: 'ctm_conflicting_sync',
+      status: 'completed',
+      currency_code: 'EUR',
+      custom_data: { supabase_user_id: UID },
+      items: [{ price: { id: PRICE_LIFETIME, product_id: PROD_VALVOICE } }],
+      details: { totals: { total: '100', currency_code: 'EUR' } },
+      adjustments: [{
+        id: 'adj_sync_conflict_1',
+        transaction_id: TXN_ID,
+        customer_id: 'ctm_conflicting_sync',
+        action: 'refund',
+        status: 'approved',
+        type: 'partial',
+        items: [{ id: 'ai_sc_1', item_id: 'ti_sc_1', type: 'partial', amount: '50' }],
+        totals: { total: '50', currency_code: 'EUR' },
+      }],
+    };
+    const paddle = {
+      getTransaction: async () => conflictingCompletedTxn,
+      getCustomer: async () => ({ id: 'ctm_conflicting_sync', email: 'owner@example.com' }),
+      listCustomersByEmail: async () => [],
+      listSubscriptionsByCustomer: async () => [],
+      listTransactionsByCustomer: async () => [],
+    };
+
+    const syncRes = await invokeHandler((req, res) => syncUserEntitlements(req, res, { db, paddle }), {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok_sync_conf' },
+      body: { transaction_id: TXN_ID },
+    });
+
+    assert.equal(syncRes.status, 200);
+    assert.equal(syncRes.body.synced, false);
+    assert.equal(syncRes.body.tier, 'free');
+    assert.equal(syncRes.body.transaction_verification.transaction_id, TXN_ID);
+    assert.equal(syncRes.body.transaction_verification.status, 'unauthorized');
+    assert.equal(syncRes.body.transaction_verification.owned, false);
+    assert.equal(db.state.adjustments.size, 0, 'Adjustments must not be processed after ownership_conflict');
+    assert.equal(db.state.checkout_sessions.get(SID).status, 'ready', 'Checkout session must not complete on ownership_conflict');
+    assert.equal(db.state.purchases.get(TXN_ID).customer_id, 'ctm_orig_sync');
+    assert.equal(db.state.purchases.get(TXN_ID).amount_cents, 2999);
+    assert.equal(db.state.purchase_financials.has(TXN_ID), false);
+
+    // Also verify interim paid branch stops cleanly on RPC ownership_conflict
+    const seen = new Map();
+    const { reconcileLiveTransaction } = require('../api/entitlements/sync');
+    const paidConflictRes = await reconcileLiveTransaction(
+      { ...conflictingCompletedTxn, status: 'paid', adjustments: [] },
+      { id: UID, email: 'owner@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' },
+      new Set(['ctm_conflicting_sync']),
+      db,
+      paddle,
+      new Set(),
+      seen
+    );
+    assert.deepEqual(paidConflictRes, { changed: false, status: 'unauthorized' });
+    assert.equal(seen.get(TXN_ID), 'unauthorized');
+    assert.equal(db.state.checkout_sessions.get(SID).status, 'ready');
   });
 });

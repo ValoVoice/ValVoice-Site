@@ -1406,6 +1406,7 @@ describe('6. Phase 3 Repository Safety & Migration Boundary Checks', () => {
       '20261128071059_harden_rpc_table_acls_and_search_path.sql',
       '20261128174112_billing_integrity.sql',
       '20261129000000_phase2_checkout_sync_and_adjustment_guards.sql',
+      '20261212000000_purchase_enrichment_and_financial_ledger.sql',
     ]);
   });
 
