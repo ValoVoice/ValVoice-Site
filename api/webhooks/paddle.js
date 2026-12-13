@@ -413,6 +413,7 @@ async function handleTransactionCompleted(event, occurredAt, deps = {}) {
     purchaseStatus,
     entitlementEffect,
     revokeSubscriptionEntitlement: revokeSubEntitlement,
+    grantSubscriptionIfActive: purchaseStatus === 'completed' && !validation.isLifetime && Boolean(txn.subscription_id),
     occurredAt,
     paddleUpdatedAt: txn.updated_at || null,
   }, db, paddle);

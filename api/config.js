@@ -69,8 +69,8 @@ module.exports = (req, res) => {
     return res.end(JSON.stringify({ error: 'Server configuration invalid' }));
   }
 
-  // Cache for 5 minutes — note during Live cutover that stale CDN responses can serve old env up to 300s until purged.
-  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+  // Revalidate immediately in browsers on cutover while allowing brief 60s CDN edge caching (purged on deploy).
+  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, must-revalidate');
   res.setHeader('Content-Type', 'application/json');
   res.statusCode = 200;
   return res.end(JSON.stringify({

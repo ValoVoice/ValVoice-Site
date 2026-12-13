@@ -5,6 +5,29 @@
       "maxDuration": 30
     }
   },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    }
+  ],
   "redirects": [
     {
       "source": "/download",
@@ -73,6 +96,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/lib/:path*",
+      "destination": "/404"
+    },
     {
       "source": "/pricing",
       "destination": "/pricing.html"

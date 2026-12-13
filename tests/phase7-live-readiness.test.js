@@ -902,5 +902,241 @@ describe('Phase 7 — Live-Compatible Billing Architecture (Sandbox Locked)', ()
     assert.equal(liveProdCfg.status, 200);
     assert.equal(liveProdCfg.body.paddleEnvironment, 'production');
     assert.equal(liveProdCfg.body.paddleClientToken, FULL_LIVE_OVERRIDES.PADDLE_CLIENT_TOKEN);
+    assert.equal(
+      liveProdCfg.headers['cache-control'],
+      'public, max-age=0, s-maxage=60, must-revalidate',
+      '/api/config must force browser revalidation across Sandbox->Live cutover'
+    );
+  });
+
+  test('12. buildAccountSummary reports sync_pending when completed purchase lacks entitlement despite active subscription row', () => {
+    const { buildAccountSummary } = require('../lib/account');
+    const now = new Date('2026-12-14T00:00:00Z');
+    const future = '2027-01-14T00:00:00Z';
+
+    const summary = buildAccountSummary({
+      user: { id: '550e8400-e29b-41d4-a716-446655440000', email: 'player@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' },
+      profile: { id: '550e8400-e29b-41d4-a716-446655440000', display_id: 'VV-TEST01', is_confirmed: true },
+      effective: { tier: 'free', is_lifetime: false, valid_until: null },
+      subscriptions: [{ id: 'sub_pending_ent_1', status: 'active', billing_cycle: 'monthly', current_period_end: future }],
+      purchases: [{ id: 'txn_pending_ent_1', subscription_id: 'sub_pending_ent_1', status: 'completed', amount_cents: 300, currency: 'USD' }],
+      entitlements: [],
+      now,
+    });
+
+    assert.equal(summary.entitlement.tier, 'free');
+    assert.equal(summary.entitlement.status, 'sync_pending');
+    assert.equal(summary.sync_state, 'sync_pending');
+  });
+
+  test('13. transaction.completed activates active subscription entitlement if subscription.activated is missed while leaving occurredAt null', async () => {
+    applyEnv(BASE_SANDBOX_ENV);
+    envLib._resetForTest();
+    const webhookHandler = require('../api/webhooks/paddle');
+    const USER_UUID = '550e8400-e29b-41d4-a716-446655440000';
+    const SUB_ID = 'sub_live_delay_1';
+    const TXN_ID = 'txn_live_delay_1';
+    const CTM_ID = 'ctm_live_delay_1';
+    const FUTURE_END = '2027-01-14T00:00:00Z';
+
+    const state = {
+      webhookEvents: new Map(),
+      subscriptions: new Map(),
+      purchases: new Map(),
+      entitlements: new Map(),
+    };
+    const db = {
+      async rpc(fn, params) {
+        if (fn === 'reclaim_or_claim_webhook_event') {
+          if (state.webhookEvents.has(params.p_event_id)) {
+            return [{ claim_outcome: 'already_processed', event_status: state.webhookEvents.get(params.p_event_id).status, claim_attempts: 1 }];
+          }
+          state.webhookEvents.set(params.p_event_id, { event_id: params.p_event_id, status: 'processing', attempts: 1 });
+          return [{ claim_outcome: 'claimed', event_status: 'processing', claim_attempts: 1 }];
+        }
+        if (fn === 'apply_subscription_state') {
+          state.subscriptions.set(params.p_subscription_id, {
+            id: params.p_subscription_id,
+            user_id: params.p_user_id,
+            customer_id: params.p_customer_id,
+            status: params.p_status,
+            current_period_end: params.p_current_period_end,
+            last_event_occurred_at: params.p_event_occurred_at,
+          });
+          if (params.p_status === 'active' && params.p_grant_entitlement && params.p_user_id) {
+            state.entitlements.set(`subscription:${params.p_subscription_id}`, {
+              user_id: params.p_user_id,
+              source_type: 'subscription',
+              source_id: params.p_subscription_id,
+              status: 'active',
+              valid_until: params.p_current_period_end,
+            });
+          }
+          return [{ applied: true, outcome: 'applied', subscription_id: params.p_subscription_id, resolved_user_id: params.p_user_id, subscription_status: params.p_status }];
+        }
+        if (fn === 'apply_purchase_and_adjustment') {
+          state.purchases.set(params.p_transaction_id, {
+            id: params.p_transaction_id,
+            subscription_id: params.p_subscription_id,
+            status: params.p_purchase_status,
+            user_id: params.p_user_id,
+          });
+          return [{ applied: true, outcome: 'applied', transaction_id: params.p_transaction_id, resolved_user_id: params.p_user_id, purchase_status: params.p_purchase_status }];
+        }
+        throw new Error(`Unexpected RPC ${fn}`);
+      },
+      async query(table, method, queryStr = '', body = null) {
+        if (method === 'PATCH' && table === 'webhook_events') {
+          const m = queryStr.match(/event_id=eq\.([^&]+)/);
+          if (m && state.webhookEvents.has(decodeURIComponent(m[1]))) {
+            Object.assign(state.webhookEvents.get(decodeURIComponent(m[1])), body);
+          }
+          return [];
+        }
+        if (method === 'GET' && table === 'subscriptions') {
+          const row = state.subscriptions.get(SUB_ID);
+          return row ? [row] : [];
+        }
+        if (method === 'GET' && table === 'entitlements') {
+          const row = state.entitlements.get(`subscription:${SUB_ID}`);
+          return row ? [row] : [];
+        }
+        return [];
+      },
+    };
+
+    const SANDBOX_PROD = SANDBOX_PRODUCTS.split(',')[0];
+    const liveSubObj = {
+      id: SUB_ID,
+      customer_id: CTM_ID,
+      status: 'active',
+      updated_at: '2026-12-14T00:00:05Z',
+      current_billing_period: { starts_at: '2026-12-14T00:00:00Z', ends_at: FUTURE_END },
+      items: [{ price: { id: SANDBOX_PRICES.monthly, product_id: SANDBOX_PROD, billing_cycle: { interval: 'month' } } }],
+      custom_data: { supabase_user_id: USER_UUID },
+    };
+    const paddle = {
+      getPrice: async () => ({ id: SANDBOX_PRICES.monthly, product_id: SANDBOX_PROD }),
+      getSubscription: async () => liveSubObj,
+      getCustomer: async () => ({ id: CTM_ID, email: 'player@example.com' }),
+    };
+
+    try {
+      // Interim transaction.paid must NOT grant entitlement prematurely
+      const paidRes = await webhookHandler.processEvent({
+        event_id: 'evt_paid_interim',
+        event_type: 'transaction.paid',
+        occurred_at: '2026-12-14T00:00:02Z',
+        data: {
+          id: TXN_ID,
+          customer_id: CTM_ID,
+          subscription_id: SUB_ID,
+          status: 'paid',
+          items: [{ price: { id: SANDBOX_PRICES.monthly, product_id: SANDBOX_PROD } }],
+          details: { totals: { total: '300', currency_code: 'USD' } },
+          custom_data: { supabase_user_id: USER_UUID },
+        },
+      }, 'evt_paid_interim', '2026-12-14T00:00:02Z', { db, paddle });
+      assert.equal(paidRes.status, 'processed');
+      assert.equal(state.entitlements.size, 0, 'transaction.paid must not grant subscription entitlement early');
+
+      // Completed transaction arrives (e.g., subscription.activated dropped/delayed): activates entitlement cleanly
+      const completedRes = await webhookHandler.processEvent({
+        event_id: 'evt_completed_first',
+        event_type: 'transaction.completed',
+        occurred_at: '2026-12-14T00:00:06Z',
+        data: {
+          id: TXN_ID,
+          customer_id: CTM_ID,
+          subscription_id: SUB_ID,
+          status: 'completed',
+          billing_period: { starts_at: '2026-12-14T00:00:00Z', ends_at: FUTURE_END },
+          items: [{ price: { id: SANDBOX_PRICES.monthly, product_id: SANDBOX_PROD } }],
+          details: { totals: { total: '300', currency_code: 'USD' } },
+          custom_data: { supabase_user_id: USER_UUID },
+        },
+      }, 'evt_completed_first', '2026-12-14T00:00:06Z', { db, paddle });
+      assert.equal(completedRes.status, 'processed');
+      assert.equal(state.entitlements.size, 1);
+      assert.equal(state.entitlements.get(`subscription:${SUB_ID}`).status, 'active');
+      assert.equal(state.subscriptions.get(SUB_ID).last_event_occurred_at, null);
+    } finally {
+      applyEnv();
+      envLib._resetForTest();
+    }
+  });
+
+  test('14. vercel.json blocks public /lib/* static exposure and sets baseline security headers', () => {
+    const raw = fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8');
+    const cfg = JSON.parse(raw);
+
+    const libRewrite = (cfg.rewrites || []).find(
+      (r) => r && r.source === '/lib/:path*' && r.destination === '/404',
+    );
+    assert.ok(libRewrite, 'vercel.json must rewrite /lib/:path* to /404');
+
+    const rootHeadersBlock = (cfg.headers || []).find((h) => h && h.source === '/(.*)');
+    assert.ok(rootHeadersBlock, 'vercel.json must declare a /(.*) headers rule');
+    const headerMap = new Map(
+      (rootHeadersBlock.headers || []).map((entry) => [entry.key, entry.value]),
+    );
+    assert.equal(headerMap.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(headerMap.get('X-Frame-Options'), 'DENY');
+    assert.equal(headerMap.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+    assert.equal(
+      headerMap.get('Permissions-Policy'),
+      'camera=(), microphone=(), geolocation=()',
+    );
+  });
+
+  test('15. account summary enforces https:// on latest_purchase.receipt_url', () => {
+    const accountLib = require('../lib/account');
+    assert.equal(
+      accountLib.sanitizeHttpsUrl('https://my.paddle.com/receipt/abc123'),
+      'https://my.paddle.com/receipt/abc123',
+    );
+    assert.equal(accountLib.sanitizeHttpsUrl('  https://my.paddle.com/receipt/xyz  '), 'https://my.paddle.com/receipt/xyz');
+    assert.equal(accountLib.sanitizeHttpsUrl('javascript:alert(1)'), null);
+    assert.equal(accountLib.sanitizeHttpsUrl('data:text/html,<script>alert(1)</script>'), null);
+    assert.equal(accountLib.sanitizeHttpsUrl('http://my.paddle.com/receipt/insecure'), null);
+    assert.equal(accountLib.sanitizeHttpsUrl('not-a-url'), null);
+    assert.equal(accountLib.sanitizeHttpsUrl(null), null);
+
+    const baseUser = { id: '33333333-3333-4333-8333-333333333333', email: 'buyer@example.com' };
+    const summaryUnsafe = accountLib.buildAccountSummary({
+      user: baseUser,
+      entitlements: [],
+      subscriptions: [],
+      purchases: [
+        {
+          id: 'txn_unsafe',
+          status: 'completed',
+          amount_cents: 300,
+          currency: 'USD',
+          is_lifetime: false,
+          receipt_url: 'javascript:alert(document.domain)',
+          created_at: '2026-12-14T00:00:00Z',
+        },
+      ],
+    });
+    assert.equal(summaryUnsafe.latest_purchase.receipt_url, null);
+
+    const summarySafe = accountLib.buildAccountSummary({
+      user: baseUser,
+      entitlements: [],
+      subscriptions: [],
+      purchases: [
+        {
+          id: 'txn_safe',
+          status: 'completed',
+          amount_cents: 300,
+          currency: 'USD',
+          is_lifetime: false,
+          receipt_url: 'https://my.paddle.com/receipt/ok',
+          created_at: '2026-12-14T00:00:00Z',
+        },
+      ],
+    });
+    assert.equal(summarySafe.latest_purchase.receipt_url, 'https://my.paddle.com/receipt/ok');
   });
 });
