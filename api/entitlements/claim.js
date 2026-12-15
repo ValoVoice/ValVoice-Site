@@ -26,6 +26,7 @@ const {
   applyPurchaseAndAdjustmentRpc,
   extractTransactionFinancials,
   summarizeTransactionAdjustments,
+  resolvePurchaseOrphan,
 } = require('../../lib/entitlements');
 const { json, handleMethodAndCors, extractBearerToken, readRawBody, withErrorHandling } = require('../../lib/http');
 
@@ -239,6 +240,14 @@ async function claimPurchase(req, res, deps = {}) {
 
   if (purchaseResult?.outcome === 'ownership_conflict') {
     return json(res, 403, { error: 'This purchase is already attributed to another account.' });
+  }
+
+  if (isLifetime) {
+    await resolvePurchaseOrphan({
+      transactionId: txnId,
+      resolvedBy: 'claim_endpoint',
+      notes: 'Lifetime purchase claimed by confirmed user',
+    }, db);
   }
 
   await db.rpc('ensure_profile', { p_user_id: user.id });

@@ -30,6 +30,7 @@ const {
   normalizeUuid,
   validatePaddleItems,
   recordRejectedBillingEvent,
+  recordUnresolvablePurchaseOrphan,
   resolveUserId,
   applySubscriptionStateRpc,
   applyPurchaseAndAdjustmentRpc,
@@ -383,17 +384,13 @@ async function handleTransactionCompleted(event, occurredAt, deps = {}) {
     return { ignored: true, diagnostic: `rejected:${validation.reason}` };
   }
 
-  // Also check if out-of-order adjustments already arrived before transaction.completed
-  let preexistingAdjustments = [];
-  try {
-    preexistingAdjustments = await db.query(
-      'adjustments',
-      'GET',
-      `transaction_id=eq.${encodeURIComponent(txn.id)}&select=id,action,status,adjustment_type,amount_cents,currency,raw_items,totals,occurred_at,paddle_updated_at,paddle_created_at`
-    ) || [];
-  } catch {
-    preexistingAdjustments = [];
-  }
+  // Also check if out-of-order adjustments already arrived before transaction.completed.
+  // Do not swallow query errors so transient DB failures propagate to retry handling.
+  const preexistingAdjustments = (await db.query(
+    'adjustments',
+    'GET',
+    `transaction_id=eq.${encodeURIComponent(txn.id)}&select=id,action,status,adjustment_type,amount_cents,currency,raw_items,totals,occurred_at,paddle_updated_at,paddle_created_at`
+  )) || [];
 
   const adjSummary = summarizeTransactionAdjustments(preexistingAdjustments, { transaction: txn });
   const purchaseStatus = adjSummary.effectivePurchaseStatus;
@@ -409,7 +406,7 @@ async function handleTransactionCompleted(event, occurredAt, deps = {}) {
     entitlementEffect = 'grant_lifetime';
   }
 
-  const { rpcResult, userId, isLifetime, billingEmail } = await persistTransactionViaRpc(txn, {
+  const { rpcResult, parentSubResult, userId, isLifetime, billingEmail, priceId, productId } = await persistTransactionViaRpc(txn, {
     purchaseStatus,
     entitlementEffect,
     revokeSubscriptionEntitlement: revokeSubEntitlement,
@@ -431,6 +428,27 @@ async function handleTransactionCompleted(event, occurredAt, deps = {}) {
     console.log(`[Webhook] Purchase ${txn.id} recorded (status=${purchaseStatus}) for user ${userId}`);
   } else {
     console.log(`[Webhook] Transaction ${txn.id} recorded without user link (email: ${billingEmail ? 'present' : 'unknown'})`);
+    if (isLifetime && purchaseStatus === 'completed') {
+      await recordUnresolvablePurchaseOrphan({
+        transactionId: txn.id,
+        customerId: txn.customer_id || null,
+        metadata: {
+          event_type: 'transaction.completed',
+          is_lifetime: true,
+          price_id: priceId || validation.priceId,
+          product_id: productId || validation.productId,
+          purchase_status: purchaseStatus,
+        },
+      }, db);
+      return { ignored: false, diagnostic: 'unresolvable_user' };
+    }
+  }
+
+  if (parentSubResult?.orphaned) {
+    return { ignored: false, diagnostic: 'orphaned_subscription' };
+  }
+  if (parentSubResult && 'applied' in parentSubResult && parentSubResult.applied === false && parentSubResult.outcome) {
+    return { ignored: false, diagnostic: `parent_sub:${parentSubResult.outcome}` };
   }
 
   return { ignored: false };

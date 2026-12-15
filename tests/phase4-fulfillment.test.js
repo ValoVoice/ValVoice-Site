@@ -44,9 +44,11 @@ Object.assign(process.env, {
 
 const webhookModule = require('../api/webhooks/paddle');
 const syncModule = require('../api/entitlements/sync');
+const claimModule = require('../api/entitlements/claim');
 const accountModule = require('../api/account');
 const { buildAccountSummary } = require('../lib/account');
 const { verifyEntitlementToken } = require('../lib/token');
+const { withErrorHandling } = require('../lib/http');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // In-Memory Supabase Mock (enforces FK, unique PK, timestamps, and entitlement resolution)
@@ -1236,5 +1238,251 @@ describe('3. Phase B Account UI, Checkout Success States & Invariants', () => {
     assert.equal(fin.transaction_currency, 'EUR');
     assert.equal(fin.earnings_cents, 410);
     assert.equal(fin.payout_earnings_cents, 433);
+  });
+
+  test('Upstream Supabase/Paddle 4xx and timeouts return sanitized 502/503 without leaking paths while local 4xx stay intact', async () => {
+    const invokeWrapped = (handler) => new Promise((resolve) => {
+      const req = { method: 'POST', url: '/api/webhooks/paddle', headers: {} };
+      const headers = {};
+      let body = '';
+      const res = {
+        statusCode: 200,
+        setHeader(k, v) { headers[k.toLowerCase()] = v; },
+        end(chunk) {
+          if (chunk) body += chunk;
+          resolve({ status: res.statusCode, headers, body: JSON.parse(body), raw: body });
+        },
+      };
+      withErrorHandling(handler)(req, res);
+    });
+
+    const origErr = console.error;
+    const logged = [];
+    console.error = (...args) => logged.push(args);
+    try {
+      // Upstream Supabase 403 -> sanitized 502 (does not leak internal REST RPC path or status 403)
+      const supa403Res = await invokeWrapped(async () => {
+        throw Object.assign(
+          new Error('[Supabase] HTTP 403 on POST /rest/v1/rpc/reclaim_or_claim_webhook_event'),
+          { status: 403, isUpstreamError: true, upstreamService: 'supabase' }
+        );
+      });
+      assert.equal(supa403Res.status, 502);
+      assert.equal(supa403Res.body.error, 'Upstream service unavailable. Please try again shortly.');
+      assert.ok(!supa403Res.raw.includes('/rest/v1/rpc'));
+      assert.ok(!supa403Res.raw.includes('Supabase'));
+
+      // Upstream Paddle 429/timeout -> sanitized 503
+      const paddleTimeoutRes = await invokeWrapped(async () => {
+        throw Object.assign(
+          new Error('[Paddle] Request timeout: GET /subscriptions/sub_secret'),
+          { isTimeout: true, isUpstreamError: true, upstreamService: 'paddle', code: 'PADDLE_TIMEOUT' }
+        );
+      });
+      assert.equal(paddleTimeoutRes.status, 503);
+      assert.equal(paddleTimeoutRes.body.code, 'PADDLE_TIMEOUT');
+      assert.ok(!paddleTimeoutRes.raw.includes('sub_secret'));
+
+      // Intentional local client 400/401/403/404/409 remain intact
+      for (const localStatus of [400, 401, 403, 404, 409]) {
+        const localRes = await invokeWrapped(async () => {
+          throw Object.assign(new Error(`Validation error ${localStatus}`), { status: localStatus });
+        });
+        assert.equal(localRes.status, localStatus);
+        assert.equal(localRes.body.error, `Validation error ${localStatus}`);
+      }
+
+      // Server-side console.error captured sanitized upstream status details for ops
+      assert.ok(logged.length >= 2);
+      assert.equal(logged[0][1].upstreamStatus, 403);
+      assert.equal(logged[0][1].upstreamService, 'supabase');
+    } finally {
+      console.error = origErr;
+    }
+  });
+
+  test('Adjustment lookup failure during transaction.completed marks event failed and succeeds on retry', async () => {
+    const db = createMockSupabase();
+    let failAdjustments = true;
+    const baseQuery = db.query.bind(db);
+    db.query = async (table, method, queryStr, body, prefer) => {
+      if (table === 'adjustments' && method === 'GET' && failAdjustments) {
+        throw Object.assign(new Error('[Supabase] HTTP 503 on GET /rest/v1/adjustments'), {
+          status: 503,
+          isUpstreamError: true,
+          upstreamService: 'supabase',
+        });
+      }
+      return baseQuery(table, method, queryStr, body, prefer);
+    };
+
+    const subEvt = makeSubEvent('subscription.activated', { event_id: 'evt_adj_sub' });
+    const txnEvt = makeTxnEvent({ event_id: 'evt_adj_fail', occurred_at: '2026-11-21T00:01:00Z' });
+
+    await assert.rejects(
+      () => webhookModule.processEvent(txnEvt, txnEvt.event_id, txnEvt.occurred_at, {
+        db,
+        paddle: { getSubscription: async () => subEvt.data },
+      }),
+      /HTTP 503/
+    );
+    assert.equal(db.state.webhook_events.get('evt_adj_fail').status, 'failed');
+    assert.equal(db.state.entitlements.size, 0);
+
+    // Next retry succeeds once adjustments query recovers
+    failAdjustments = false;
+    const retryRes = await webhookModule.processEvent(txnEvt, txnEvt.event_id, txnEvt.occurred_at, {
+      db,
+      paddle: { getSubscription: async () => subEvt.data },
+    });
+    assert.equal(retryRes.status, 'processed');
+    assert.equal(db.state.webhook_events.get('evt_adj_fail').attempts, 2);
+    assert.equal(db.state.entitlements.size, 1);
+  });
+
+  test('ensureParentSubscriptionForTransaction failure retries cleanly while preserving stale and conflict outcomes', async () => {
+    const db = createMockSupabase();
+    const baseRpc = db.rpc.bind(db);
+    let mode = 'unapplied_failure';
+    db.rpc = async (fn, params) => {
+      if (fn === 'apply_subscription_state') {
+        if (mode === 'unapplied_failure') {
+          return [{ applied: false, outcome: 'unexpected_lock_failure', subscription_id: params.p_subscription_id }];
+        }
+        if (mode === 'stale') {
+          return [{ applied: false, outcome: 'stale_paddle_updated_ignored', subscription_id: params.p_subscription_id }];
+        }
+        if (mode === 'conflict') {
+          return [{ applied: false, outcome: 'ownership_conflict', subscription_id: params.p_subscription_id, resolved_user_id: USER_ID }];
+        }
+      }
+      return baseRpc(fn, params);
+    };
+
+    const subEvt = makeSubEvent('subscription.activated', { event_id: 'evt_parent_sub' });
+    const txnEvt = makeTxnEvent({ event_id: 'evt_parent_fail', occurred_at: '2026-11-21T00:01:00Z' });
+
+    // 1. Unexpected non-applied RPC result must fail & trigger webhook retry (never silently 'processed')
+    await assert.rejects(
+      () => webhookModule.processEvent(txnEvt, txnEvt.event_id, txnEvt.occurred_at, {
+        db,
+        paddle: { getSubscription: async () => subEvt.data },
+      }),
+      /could not be applied/
+    );
+    assert.equal(db.state.webhook_events.get('evt_parent_fail').status, 'failed');
+    assert.equal(db.state.purchases.size, 0);
+
+    // 2. Ownership conflict is preserved cleanly with ownership_conflict diagnostic (no silent Pro or infinite retry)
+    mode = 'conflict';
+    const conflictRes = await webhookModule.processEvent(txnEvt, txnEvt.event_id, txnEvt.occurred_at, {
+      db,
+      paddle: { getSubscription: async () => subEvt.data },
+    });
+    assert.equal(conflictRes.status, 'processed');
+    assert.equal(conflictRes.diagnostic, 'ownership_conflict');
+    assert.equal(db.state.purchases.size, 0);
+
+    // 3. Legitimate stale outcome (on an existing parent subscription) preserves purchase persistence with diagnostic
+    db.state.subscriptions.set(subEvt.data.id, {
+      id: subEvt.data.id,
+      user_id: USER_ID,
+      customer_id: subEvt.data.customer_id,
+      status: 'active',
+      current_period_end: subEvt.data.current_billing_period.ends_at,
+    });
+    mode = 'stale';
+    const staleTxnEvt = makeTxnEvent({ event_id: 'evt_parent_stale', id: 'txn_01stale_parent', occurred_at: '2026-11-21T00:02:00Z' });
+    const staleRes = await webhookModule.processEvent(staleTxnEvt, staleTxnEvt.event_id, staleTxnEvt.occurred_at, {
+      db,
+      paddle: { getSubscription: async () => subEvt.data },
+    });
+    assert.equal(staleRes.status, 'processed');
+    assert.equal(staleRes.diagnostic, 'parent_sub:stale_paddle_updated_ignored');
+    assert.equal(db.state.purchases.has('txn_01stale_parent'), true);
+  });
+
+  test('Unresolvable Lifetime purchase creates open orphan record and resolves upon /api/entitlements/claim', async () => {
+    const db = createMockSupabase();
+    const billingEmail = 'unlinked-buyer@example.com';
+    const txn = makeTxnEvent({
+      event_id: 'evt_life_unlinked',
+      subscription_id: null,
+      custom_data: null,
+      price_id: 'pri_01lifetime_test',
+      customer_id: 'ctm_01unlinked_life',
+    });
+
+    const res = await webhookModule.processEvent(txn, txn.event_id, txn.occurred_at, {
+      db,
+      paddle: { getCustomer: async () => ({ id: 'ctm_01unlinked_life', email: billingEmail }) },
+    });
+    assert.equal(res.status, 'processed');
+    assert.equal(res.diagnostic, 'unresolvable_user');
+    assert.equal(db.state.purchases.get(TXN_ID).user_id, null);
+    assert.equal(db.state.entitlements.size, 0);
+
+    const orphansOpen = [...db.state.orphaned_billing_records.values()];
+    assert.equal(orphansOpen.length, 1);
+    assert.equal(orphansOpen[0].entity_type, 'purchase');
+    assert.equal(orphansOpen[0].paddle_transaction_id, TXN_ID);
+    assert.equal(orphansOpen[0].orphan_reason, 'unresolvable_user');
+    assert.equal(orphansOpen[0].resolution_status, 'open');
+
+    // User subsequently signs up with the matching confirmed email and claims via /api/entitlements/claim
+    db.state.profiles.set(USER_ID, {
+      id: USER_ID,
+      display_id: 'VV-ORPHANFIX',
+      email: billingEmail,
+      is_confirmed: true,
+    });
+    db.verifyUserToken = async () => ({
+      id: USER_ID,
+      email: billingEmail,
+      email_confirmed_at: '2026-12-15T00:00:00Z',
+    });
+
+    const claimResp = await new Promise((resolve) => {
+      const req = {
+        method: 'POST',
+        url: '/api/entitlements/claim',
+        headers: { authorization: 'Bearer mock_jwt' },
+        on(ev, cb) {
+          if (ev === 'data') cb(Buffer.from(JSON.stringify({ transaction_id: TXN_ID })));
+          if (ev === 'end') cb();
+        },
+      };
+      let raw = '';
+      const resObj = {
+        statusCode: 200,
+        setHeader() {},
+        end(c) {
+          if (c) raw += c;
+          resolve({ status: resObj.statusCode, body: JSON.parse(raw) });
+        },
+      };
+      claimModule.claimPurchase(req, resObj, {
+        db,
+        paddle: {
+          getTransaction: async () => ({
+            ...txn.data,
+            customer: { email: billingEmail },
+            adjustments: [],
+          }),
+          getCustomer: async () => ({ id: 'ctm_01unlinked_life', email: billingEmail }),
+          getPrice: async () => ({ id: 'pri_01lifetime_test', product_id: PROD_ID }),
+        },
+      });
+    });
+
+    assert.equal(claimResp.status, 200);
+    assert.equal(claimResp.body.claimed, true);
+    assert.equal(claimResp.body.tier, 'pro');
+    assert.equal(claimResp.body.is_lifetime, true);
+
+    const orphansAfter = [...db.state.orphaned_billing_records.values()];
+    assert.equal(orphansAfter.length, 1);
+    assert.equal(orphansAfter[0].resolution_status, 'resolved');
+    assert.equal(orphansAfter[0].resolved_by, 'claim_endpoint');
   });
 });

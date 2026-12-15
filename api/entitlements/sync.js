@@ -31,6 +31,7 @@ const {
   markCheckoutSessionCompleted,
   extractAdjustmentFields,
   persistTransactionViaRpc,
+  resolvePurchaseOrphan,
 } = require('../../lib/entitlements');
 const { json, handleMethodAndCors, extractBearerToken, readRawBody, withErrorHandling } = require('../../lib/http');
 
@@ -349,6 +350,13 @@ async function reconcileLiveTransaction(liveTxn, user, verifiedCustomerEmails, d
   }
 
   await markCheckoutSessionCompleted(liveTxn.id, liveTxn.customer_id || null, db);
+  if (validation.isLifetime && effectiveStatus === 'completed') {
+    await resolvePurchaseOrphan({
+      transactionId: liveTxn.id,
+      resolvedBy: 'sync_endpoint',
+      notes: 'Lifetime purchase reconciled to authenticated user',
+    }, db);
+  }
 
   if (seenTxns) seenTxns.set(liveTxn.id, effectiveStatus);
   return { changed: true, status: effectiveStatus, isLifetime: validation.isLifetime };
