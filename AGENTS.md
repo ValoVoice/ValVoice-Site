@@ -124,3 +124,15 @@ Do not modify without explicit request:
 - Use `logo.png` as a favicon source in HTML `<link>` tags (use the sized derivatives)
 - Delete favicon files, `site.webmanifest`, or `apple-touch-icon.png`
 - Ship any HTML page without the standard favicon block in `<head>`
+
+## Desktop Entitlement Integration Rules
+
+- Keep `/api/config`, `GET /api/entitlements/token`, and `POST /api/entitlements/sync` backward-compatible with desktop clients (`VV1` header `{"alg":"EdDSA","typ":"VV1"}`, `TOKEN_ISSUER = "https://valvoice.vercel.app"`, claim types/fields, `computeTokenExpiry` `valid_until` cap, and `ENTITLEMENT_TOKEN_TTL_SECONDS >= 3600`).
+- Website/database (`get_effective_entitlement`) remains the single entitlement authority; never introduce device activation limits, installation bindings, or seat counts on token issuance.
+- Never expose `ED25519_PRIVATE_KEY_PEM`, `SUPABASE_SERVICE_ROLE_KEY`, `PADDLE_API_KEY`, or webhook secrets in `/api/config` or any client-visible response/log.
+- Preserve pre-existing working-tree modifications; never alter production Supabase, Paddle, or Vercel billing/deployment settings or trigger checkout/refund/cancel operations without explicit approval.
+
+## Browser Subagent Recovery
+
+- If an active `browser` subagent fails due to a model unavailability/key error (e.g., after a server restart or model change), you have standing user permission to spawn a fresh `browser` subagent with `Model: "flash"` to continue verification automatically.
+- This standing permission applies **only** to browser subagent technical recovery; separate explicit user approval is still strictly required before every checkout purchase, cancellation, refund, or deployment action.
