@@ -334,8 +334,37 @@ describe('Homepage Video SEO & Structured Data Correction', () => {
     assert.ok(!serialized.includes('2026-11-01'), 'JSON-LD must not contain fabricated demo uploadDate');
     assert.ok(!serialized.includes('HdSnWzYkP'), 'JSON-LD must not contain old Discord invite');
 
+    const expectedSameAs = [
+      'https://discord.gg/nzHKWXU9TD',
+      'https://github.com/ValoVoice/ValVoice-Releases',
+      'https://github.com/ValoVoice/ValVoice-Site',
+      'https://www.youtube.com/channel/UCLElS7mXqx8xvj3PMfCxlHg',
+      'https://x.com/ValornatVoice',
+      'https://dev.to/valvoice',
+      'https://www.sideprojectors.com/user/profile/294390',
+      'https://fazier.com/p/valorantvoiceofficials',
+      'https://startupbase.io/@valvoice',
+      'https://launchigniter.com/user/valorantvoiceofficials',
+      'https://www.uneed.best/profile/ValVoice',
+      'https://www.betterlaunch.co/user/valvoice',
+      'https://www.promoteproject.com/user/Valvoice',
+      'https://builtbyindies.com/valorantvoice',
+      'https://devhunt.org/@ValVoice',
+      'https://www.startupfa.st/projects/valvoice',
+    ];
+
     const org = data['@graph'].find((n) => n['@type'] === 'Organization');
-    assert.deepEqual(org.sameAs, ['https://discord.gg/nzHKWXU9TD']);
+    assert.deepEqual(org.sameAs, expectedSameAs);
+    assert.equal(org.sameAs.length, new Set(org.sameAs).size, 'index.html sameAs must not contain duplicate URLs');
+
+    const downloadHtml = readFile('download.html');
+    const downloadJsonLdMatch = downloadHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    assert.ok(downloadJsonLdMatch, 'download.html must contain JSON-LD');
+    const downloadData = JSON.parse(downloadJsonLdMatch[1]);
+    const downloadOrg = downloadData['@graph'].find((n) => n['@type'] === 'Organization');
+    assert.ok(downloadOrg, 'download.html JSON-LD must contain Organization');
+    assert.deepEqual(downloadOrg.sameAs, expectedSameAs);
+    assert.deepEqual(downloadOrg.sameAs, org.sameAs, 'index.html and download.html must have identical sameAs arrays');
   });
 
   test('Open Graph removes og:video* tags while preserving normal SEO, OG, and Twitter metadata', () => {
