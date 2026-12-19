@@ -340,6 +340,7 @@ describe('Homepage Video SEO & Structured Data Correction', () => {
       'https://github.com/ValoVoice/ValVoice-Site',
       'https://www.youtube.com/channel/UCLElS7mXqx8xvj3PMfCxlHg',
       'https://x.com/ValornatVoice',
+      'https://www.instagram.com/valorantvoiceofficials/',
       'https://dev.to/valvoice',
       'https://www.sideprojectors.com/user/profile/294390',
       'https://fazier.com/p/valorantvoiceofficials',
